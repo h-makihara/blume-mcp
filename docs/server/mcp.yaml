@@ -1,0 +1,5 @@
+enabled: true
+title: Server
+description: An MCP instance for server documentation.
+metadata:
+  name: server

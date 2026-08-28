@@ -1,0 +1,16 @@
+env: int
+instances:
+    - name: agent
+      title: Agent
+      description: An MCP instance for agent documentation and tooling.
+      imagetag: test
+      registry: registry.example.com/blume-mcp
+      env: ""
+      dir: agent
+    - name: server
+      title: Server
+      description: An MCP instance for server documentation.
+      imagetag: test
+      registry: registry.example.com/blume-mcp
+      env: ""
+      dir: server

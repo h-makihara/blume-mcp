@@ -1,0 +1,5 @@
+enabled: true
+title: Agent
+description: An MCP instance for agent documentation and tooling.
+metadata:
+  name: agent

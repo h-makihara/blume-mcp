@@ -1,0 +1,16 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+    name: server
+    labels:
+        blume-mcp/env: int
+spec:
+    type: service
+    owner: platform-team
+    provides:
+        - server
+    consumes: []
+    links:
+        - url: https://server.int.mcp.example.com
+          name: Server UI
+          type: website
