@@ -1,0 +1,34 @@
+environment: int
+namespace: blume-mcp-int
+baseDomain: mcp.example.com
+instances:
+  - name: agent
+    title: Agent MCP Documentation
+    image: registry.example.com/blume-mcp/agent:sha-int
+    host: agent.int.mcp.example.com
+    replicas: 1
+    mcpPath: /mcp
+    llmsPath: /llms.txt
+    catalogEntityRef: component:default/blume-mcp-agent
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+  - name: server
+    title: Server MCP Documentation
+    image: registry.example.com/blume-mcp/server:sha-int
+    host: server.int.mcp.example.com
+    replicas: 1
+    mcpPath: /mcp
+    llmsPath: /llms.txt
+    catalogEntityRef: component:default/blume-mcp-server
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi

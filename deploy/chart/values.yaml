@@ -1,0 +1,4 @@
+environment: int
+namespace: blume-mcp-int
+baseDomain: mcp.example.com
+instances: []

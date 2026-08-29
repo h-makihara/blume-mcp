@@ -1,0 +1,4 @@
+environment: prd
+namespace: blume-mcp-prd
+baseDomain: mcp.example.com
+instances: []

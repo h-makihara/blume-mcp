@@ -1,0 +1,4 @@
+environment: stg
+namespace: blume-mcp-stg
+baseDomain: mcp.example.com
+instances: []
