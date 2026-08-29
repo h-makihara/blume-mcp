@@ -69,8 +69,58 @@ test("built server exposes the Task 2 HTTP contract", async (t) => {
     ],
   });
 
-  const mcp = await fetch(`${baseUrl}/mcp`);
-  assert.notEqual(mcp.status, 404);
+  // MCP JSON-RPC contract validation
+  const mcpUrl = `${baseUrl}/mcp`;
+
+  // 1. Validate POST /mcp is not 404 (basic route check)
+  const mcpGet = await fetch(mcpUrl);
+  assert.notEqual(mcpGet.status, 404);
+
+  // 2. Validate MCP initialize
+  const initRes = await fetch(mcpUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "test-client", version: "1.0.0" },
+      },
+    }),
+  });
+  assert.equal(initRes.status, 200, `initialize response status: ${initRes.status}, body: ${await initRes.text()}`);
+  const initBody = await initRes.json();
+  assert.equal(initBody.jsonrpc, "2.0");
+  assert.equal(initBody.id, 1);
+  assert.ok(initBody.result, "initialize should return a result");
+  assert.ok(initBody.result.serverInfo, "initialize should return serverInfo");
+  assert.ok(initBody.result.capabilities, "initialize should return capabilities");
+
+  // 3. Validate MCP tools/list returns the expected 4 read-only tools
+  const toolsRes = await fetch(mcpUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/list",
+      params: {},
+    }),
+  });
+  assert.equal(toolsRes.status, 200, `tools/list response status: ${toolsRes.status}, body: ${await toolsRes.text()}`);
+  const toolsBody = await toolsRes.json();
+  assert.equal(toolsBody.jsonrpc, "2.0");
+  assert.equal(toolsBody.id, 2);
+  assert.ok(Array.isArray(toolsBody.result.tools), "tools/list should return an array of tools");
+
+  const toolNames = toolsBody.result.tools.map((t) => t.name);
+  const expectedTools = ["search_docs", "get_page", "list_pages", "get_navigation"];
+  for (const name of expectedTools) {
+    assert.ok(toolNames.includes(name), `tools/list should include "${name}"`);
+  }
 });
 
 async function getAvailablePort() {
