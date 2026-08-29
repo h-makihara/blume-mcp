@@ -14,6 +14,12 @@ const buildEnvironment = {
   SITE_URL: "https://agent.int.mcp.example.com",
 };
 
+// MCP Streamable HTTP headers
+const MCP_HEADERS = {
+  "Content-Type": "application/json",
+  "Accept": "application/json, text/event-stream",
+};
+
 test("built server exposes the Task 2 HTTP contract", async (t) => {
   const build = spawnSync(process.execPath, ["scripts/build-instance.mjs"], {
     cwd: runtimeDir,
@@ -79,7 +85,7 @@ test("built server exposes the Task 2 HTTP contract", async (t) => {
   // 2. Validate MCP initialize
   const initRes = await fetch(mcpUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: MCP_HEADERS,
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
@@ -91,8 +97,9 @@ test("built server exposes the Task 2 HTTP contract", async (t) => {
       },
     }),
   });
-  assert.equal(initRes.status, 200, `initialize response status: ${initRes.status}, body: ${await initRes.text()}`);
-  const initBody = await initRes.json();
+  const initText = await initRes.text();
+  assert.equal(initRes.status, 200, `initialize response status: ${initRes.status}, body: ${initText}`);
+  const initBody = JSON.parse(initText);
   assert.equal(initBody.jsonrpc, "2.0");
   assert.equal(initBody.id, 1);
   assert.ok(initBody.result, "initialize should return a result");
@@ -102,7 +109,7 @@ test("built server exposes the Task 2 HTTP contract", async (t) => {
   // 3. Validate MCP tools/list returns the expected 4 read-only tools
   const toolsRes = await fetch(mcpUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: MCP_HEADERS,
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 2,
@@ -110,17 +117,16 @@ test("built server exposes the Task 2 HTTP contract", async (t) => {
       params: {},
     }),
   });
-  assert.equal(toolsRes.status, 200, `tools/list response status: ${toolsRes.status}, body: ${await toolsRes.text()}`);
-  const toolsBody = await toolsRes.json();
+  const toolsText = await toolsRes.text();
+  assert.equal(toolsRes.status, 200, `tools/list response status: ${toolsRes.status}, body: ${toolsText}`);
+  const toolsBody = JSON.parse(toolsText);
   assert.equal(toolsBody.jsonrpc, "2.0");
   assert.equal(toolsBody.id, 2);
   assert.ok(Array.isArray(toolsBody.result.tools), "tools/list should return an array of tools");
 
-  const toolNames = toolsBody.result.tools.map((t) => t.name);
-  const expectedTools = ["search_docs", "get_page", "list_pages", "get_navigation"];
-  for (const name of expectedTools) {
-    assert.ok(toolNames.includes(name), `tools/list should include "${name}"`);
-  }
+  const toolNames = toolsBody.result.tools.map((t) => t.name).sort();
+  const expectedTools = ["get_navigation", "get_page", "list_pages", "search_docs"];
+  assert.deepEqual(toolNames, expectedTools);
 });
 
 async function getAvailablePort() {
