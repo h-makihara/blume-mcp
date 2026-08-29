@@ -1,11 +1,13 @@
 suite: Test blume-mcp chart
 templates:
   - blume.yaml
+  - namespace.yaml
 tests:
   - it: should render 2 instances for int environment
     set:
       environment: int
       namespace: blume-mcp-int
+      namespaceCreate: true
       baseDomain: mcp.example.com
       instances:
         - name: agent
@@ -41,14 +43,95 @@ tests:
     asserts:
       - lengthEqual:
           path: documents
-          count: 8
+          count: 11
       - isKind:
           of: Namespace
       - isKind:
           of: Deployment
+      - isKind:
+          of: Service
+      - isKind:
+          of: Ingress
+      - isKind:
+          of: ServiceAccount
       - matchRegex:
           path: metadata.name
-          pattern: "^agent$"
+          pattern: "^blume-agent$"
       - matchRegex:
           path: metadata.name
-          pattern: "^server$"
+          pattern: "^blume-server$"
+      - equal:
+          path: spec.replicas
+          value: 1
+  - it: should not render PDB for single replica
+    set:
+      environment: int
+      namespace: blume-mcp-int
+      instances:
+        - name: agent
+          title: Agent
+          image: registry.example.com/blume-mcp/agent:sha-int
+          host: agent.int.mcp.example.com
+          replicas: 1
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+    asserts:
+      - lengthEqual:
+          path: documents
+          count: 5
+      - notExists:
+          path: documents
+  - it: should render PDB for replicas >= 2
+    set:
+      environment: int
+      namespace: blume-mcp-int
+      instances:
+        - name: agent
+          title: Agent
+          image: registry.example.com/blume-mcp/agent:sha-int
+          host: agent.int.mcp.example.com
+          replicas: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+    asserts:
+      - lengthEqual:
+          path: documents
+          count: 6
+      - isKind:
+          of: PodDisruptionBudget
+      - equal:
+          path: spec.minAvailable
+          value: 1
+  - it: should handle replicas=0
+    set:
+      environment: int
+      namespace: blume-mcp-int
+      instances:
+        - name: agent
+          title: Agent
+          image: registry.example.com/blume-mcp/agent:sha-int
+          host: agent.int.mcp.example.com
+          replicas: 0
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: spec.replicas
+          value: 0

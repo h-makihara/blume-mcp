@@ -1,7 +1,9 @@
+{{- if .Values.namespaceCreate | default true }}
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: {{ .Values.namespace }}
+  name: {{ include "blume-mcp.namespace" $ }}
   labels:
-    {{- include "blume-mcp.labels" . | nindent 4 }}
+    {{- include "blume-mcp.labels" $ | nindent 4 }}
     app.kubernetes.io/component: namespace
+{{- end }}

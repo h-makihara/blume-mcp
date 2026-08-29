@@ -28,6 +28,7 @@ Common labels
 helm.sh/chart: {{ include "blume-mcp.name" . }}-{{ .Chart.Version | replace "+" "_" }}
 {{ include "blume-mcp.selectorLabels" . }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
+blume-mcp.openai.example/environment: {{ required "environment is required" .Values.environment }}
 {{- end }}
 
 {{/*
@@ -39,23 +40,20 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Create chart name and version as used by the chart label.
-*/}}
-{{- define "blume-mcp.chart" -}}
-{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
-{{- end }}
-
-{{/*
-Namespace template
-*/}}
-{{- define "blume-mcp.namespace" -}}
-{{ .Values.namespace }}
-{{- end }}
-
-{{/*
-Generate instance-specific labels
+Instance-specific labels
 */}}
 {{- define "blume-mcp.instanceLabels" -}}
-app.kubernetes.io/component: mcp-instance
-app.kubernetes.io/part-of: blume-mcp
+app.kubernetes.io/component: documentation-mcp
+app.kubernetes.io/part-of: blume-mcp-platform
+{{- end }}
+
+{{/*
+Generate namespace name
+*/}}
+{{- define "blume-mcp.namespace" -}}
+{{- if .Values.namespace }}
+{{- .Values.namespace }}
+{{- else }}
+{{- printf "blume-mcp-%s" .Values.environment }}
+{{- end }}
 {{- end }}

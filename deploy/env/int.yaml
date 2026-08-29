@@ -1,6 +1,10 @@
 environment: int
-namespace: blume-mcp-int
+namespace: ""
+namespaceCreate: true
 baseDomain: mcp.example.com
+ingressClass: ""
+tlsIssuer: "letsencrypt-prod"
+tlsSecret: ""
 instances:
   - name: agent
     title: Agent MCP Documentation

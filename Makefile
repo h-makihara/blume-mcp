@@ -1,12 +1,27 @@
-.PHONY: sync render-all lint test
+ENV ?= int
+TAG ?=
+
+.PHONY: sync render-all render lint test deploy helm-lint
 
 sync:
-	@go run ./tools/sync --env $(ENV) $(ARGS)
+	@test -n "$(TAG)" || (echo "TAG is required" >&2; exit 1)
+	go run ./tools/sync --env $(ENV) --image-tag $(TAG) $(ARGS)
 
 render-all:
+	@test -n "$(TAG)" || (echo "TAG is required" >&2; exit 1)
 	@for env in int stg prd; do \
-		ENV=$$env go run ./tools/sync --env $$env --base-domain mcp.example.com --registry registry.example.com/blume-mcp --image-tag latest; \
+		$(MAKE) sync ENV=$$env TAG=$(TAG); \
 	done
+
+render:
+	@helm template blume-mcp deploy/chart -f deploy/env/$(ENV).yaml -f deploy/generated/$(ENV).yaml
+
+deploy: render
+	@echo "Deploying to $(ENV)..."
+	@helm upgrade --install blume-mcp deploy/chart -f deploy/env/$(ENV).yaml -f deploy/generated/$(ENV).yaml
+
+helm-lint:
+	@helm lint deploy/chart
 
 lint:
 	@gofmt -d ./tools/

@@ -3,13 +3,11 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ .name }}
-  namespace: {{ $.Values.namespace }}
+  name: blume-{{ .name }}
+  namespace: {{ include "blume-mcp.namespace" $ }}
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
-    app.kubernetes.io/component: mcp-instance
-    app.kubernetes.io/part-of: {{ .name }}
   annotations:
     kubernetes.io/description: Service account for {{ .name }} MCP instance
     {{- if .catalogEntityRef }}
@@ -20,34 +18,30 @@ automountServiceAccountToken: false
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .name }}
-  namespace: {{ $.Values.namespace }}
+  name: blume-{{ .name }}
+  namespace: {{ include "blume-mcp.namespace" $ }}
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
-    app.kubernetes.io/component: mcp-instance
-    app.kubernetes.io/part-of: {{ .name }}
   annotations:
-    helm.sh/checksum: {{ .name | sha256sum }}
+    kubernetes.io/description: Blume MCP Deployment for {{ .name }}
 spec:
-  {{- if .replicas }}
-  replicas: {{ .replicas }}
-  {{- end }}
+  replicas: {{ .replicas | default 1 }}
   selector:
     matchLabels:
       {{- include "blume-mcp.selectorLabels" $ | nindent 6 }}
-      app.kubernetes.io/component: mcp-instance
+      app.kubernetes.io/component: documentation-mcp
       app.kubernetes.io/part-of: {{ .name }}
   template:
     metadata:
       labels:
         {{- include "blume-mcp.selectorLabels" $ | nindent 8 }}
-        app.kubernetes.io/component: mcp-instance
+        app.kubernetes.io/component: documentation-mcp
         app.kubernetes.io/part-of: {{ .name }}
       annotations:
         kubernetes.io/description: Blume MCP instance {{ .name }}
     spec:
-      serviceAccountName: {{ .name }}
+      serviceAccountName: blume-{{ .name }}
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -58,7 +52,7 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
-              containerPort: 3000
+              containerPort: 4321
               protocol: TCP
           {{- if .resources }}
           resources:
@@ -73,14 +67,14 @@ spec:
           {{- end }}
           readinessProbe:
             httpGet:
-              path: /healthz
-              port: 3000
+              path: {{ .llmsPath | default "/llms.txt" }}
+              port: 4321
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /healthz
-              port: 3000
+              port: 4321
             initialDelaySeconds: 15
             periodSeconds: 20
           securityContext:
@@ -105,40 +99,41 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ .name }}
-  namespace: {{ $.Values.namespace }}
+  name: blume-{{ .name }}
+  namespace: {{ include "blume-mcp.namespace" $ }}
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
-    app.kubernetes.io/component: mcp-instance
-    app.kubernetes.io/part-of: {{ .name }}
 spec:
   type: ClusterIP
   ports:
-    - port: 3000
-      targetPort: http
+    - port: 80
+      targetPort: 4321
       protocol: TCP
       name: http
   selector:
     {{- include "blume-mcp.selectorLabels" $ | nindent 4 }}
-    app.kubernetes.io/component: mcp-instance
+    app.kubernetes.io/component: documentation-mcp
     app.kubernetes.io/part-of: {{ .name }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ .name }}
-  namespace: {{ $.Values.namespace }}
+  name: blume-{{ .name }}
+  namespace: {{ include "blume-mcp.namespace" $ }}
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
-    app.kubernetes.io/component: mcp-instance
-    app.kubernetes.io/part-of: {{ .name }}
   annotations:
     kubernetes.io/tls-acme: "true"
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+    {{- if $.Values.ingressClass }}
+    kubernetes.io/ingress.class: {{ $.Values.ingressClass }}
+    {{- end }}
+    {{- if $.Values.tlsIssuer }}
+    cert-manager.io/cluster-issuer: {{ $.Values.tlsIssuer }}
+    {{- end }}
 spec:
-  {{- if $.Values.baseDomain }}
+  {{- if .host }}
   rules:
     - host: {{ .host }}
       http:
@@ -147,65 +142,64 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ .name }}
+                name: blume-{{ .name }}
                 port:
-                  number: 3000
+                  number: 80
           - path: /mcp
             pathType: Prefix
             backend:
               service:
-                name: {{ .name }}
+                name: blume-{{ .name }}
                 port:
-                  number: 3000
-          - path: /llms.txt
+                  number: 80
+          - path: {{ .llmsPath | default "/llms.txt" }}
             pathType: Prefix
             backend:
               service:
-                name: {{ .name }}
+                name: blume-{{ .name }}
                 port:
-                  number: 3000
-          - path: /llms-full.txt
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ .name }}
-                port:
-                  number: 3000
+                  number: 80
           - path: /.well-known/mcp.json
             pathType: Prefix
             backend:
               service:
-                name: {{ .name }}
+                name: blume-{{ .name }}
                 port:
-                  number: 3000
+                  number: 80
           - path: /healthz
             pathType: Prefix
             backend:
               service:
-                name: {{ .name }}
+                name: blume-{{ .name }}
                 port:
-                  number: 3000
+                  number: 80
   tls:
+    {{- if $.Values.tlsSecret }}
     - hosts:
         - {{ .host }}
-      secretName: {{ .name }}-tls
+      secretName: {{ $.Values.tlsSecret }}
+    {{- else }}
+    - hosts:
+        - {{ .host }}
+      secretName: blume-{{ .name }}-tls
+    {{- end }}
   {{- end }}
 ---
+{{- if ge (int .replicas) 2 }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ .name }}
-  namespace: {{ $.Values.namespace }}
+  name: blume-{{ .name }}
+  namespace: {{ include "blume-mcp.namespace" $ }}
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
-    app.kubernetes.io/component: mcp-instance
-    app.kubernetes.io/part-of: {{ .name }}
 spec:
   minAvailable: 1
   selector:
     matchLabels:
       {{- include "blume-mcp.selectorLabels" $ | nindent 6 }}
-      app.kubernetes.io/component: mcp-instance
+      app.kubernetes.io/component: documentation-mcp
       app.kubernetes.io/part-of: {{ .name }}
+{{- end }}
 {{- end }}

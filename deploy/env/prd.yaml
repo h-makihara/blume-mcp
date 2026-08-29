@@ -1,4 +1,8 @@
 environment: prd
-namespace: blume-mcp-prd
+namespace: ""
+namespaceCreate: true
 baseDomain: mcp.example.com
+ingressClass: ""
+tlsIssuer: "letsencrypt-prod"
+tlsSecret: ""
 instances: []

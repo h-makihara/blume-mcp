@@ -1,4 +1,8 @@
 environment: stg
-namespace: blume-mcp-stg
+namespace: ""
+namespaceCreate: true
 baseDomain: mcp.example.com
+ingressClass: ""
+tlsIssuer: "letsencrypt-prod"
+tlsSecret: ""
 instances: []

@@ -4,18 +4,16 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ .name }}
-  namespace: {{ $.Values.namespace }}
+  name: blume-{{ .name }}
+  namespace: {{ include "blume-mcp.namespace" $ }}
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
-    app.kubernetes.io/component: mcp-instance
-    app.kubernetes.io/part-of: {{ .name }}
 spec:
   podSelector:
     matchLabels:
       {{- include "blume-mcp.selectorLabels" $ | nindent 6 }}
-      app.kubernetes.io/component: mcp-instance
+      app.kubernetes.io/component: documentation-mcp
       app.kubernetes.io/part-of: {{ .name }}
   policyTypes:
     - Ingress
@@ -25,10 +23,9 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx
-        - namespaceSelector: {}
       ports:
         - protocol: TCP
-          port: 3000
+          port: 4321
   egress:
     - to:
         - namespaceSelector: {}
