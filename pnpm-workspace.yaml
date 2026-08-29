@@ -1,0 +1,6 @@
+packages:
+  - blume-runtime
+
+allowBuilds:
+  "@scarf/scarf": false
+  esbuild: true

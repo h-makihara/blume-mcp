@@ -1,0 +1,10 @@
+.git
+.github
+**/.blume
+**/dist
+**/node_modules
+architecture
+catalog
+deploy
+reviews
+tools

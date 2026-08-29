@@ -30,3 +30,9 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+/sync
+
+# Node/Blume build artifacts
+node_modules/
+blume-runtime/.blume/
+blume-runtime/dist/

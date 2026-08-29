@@ -1,0 +1,11 @@
+{
+  "name": "blume-mcp-platform",
+  "private": true,
+  "packageManager": "pnpm@11.23.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "pnpm --dir blume-runtime test"
+  }
+}
