@@ -1,8 +1,7 @@
 environment: prd
-namespace: ""
 namespaceCreate: true
 baseDomain: mcp.example.com
-ingressClass: ""
+ingressClass: nginx
 tlsIssuer: "letsencrypt-prod"
 tlsSecret: ""
 instances: []

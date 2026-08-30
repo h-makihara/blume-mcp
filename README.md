@@ -10,14 +10,26 @@ Blume MCP Platform - GitOps-driven deployment of Blume MCP instances.
 
 ## Usage
 
-### Sync and Render
+### Local Rendering (Non-Destructive)
+
+Render values for a specific environment without modifying files:
 
 ```bash
-make render ENV=int TAG=<image-tag>
+make render-local ENV=int
 ```
 
-### Deploy
+To update generated files before rendering:
 
 ```bash
-make deploy ENV=int TAG=<image-tag>
+make sync ENV=int TAG=<image-tag>
+make render ENV=int
+```
+
+### Deploy (CI-Only)
+
+Deployment is restricted to CI environments to prevent accidental local cluster changes.
+It must be triggered with `CI=1`.
+
+```bash
+CI=1 make deploy ENV=int TAG=<image-tag>
 ```

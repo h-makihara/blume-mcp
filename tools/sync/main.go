@@ -4,45 +4,147 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 )
 
+var validDigest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
+
 func main() {
-	var env, baseDomain, registry, imageTag string
-	var check bool
+	cfg := &Config{
+		Env:        "int",
+		BaseDomain: "mcp.example.com",
+		Registry:   "registry.example.com/blume-mcp",
+		DocsDir:    "docs",
+	}
 
-	flag.StringVar(&env, "env", "int", "environment (int, stg, prd)")
-	flag.StringVar(&baseDomain, "base-domain", "mcp.example.com", "base domain for ingresses")
-	flag.StringVar(&registry, "registry", "registry.example.com/blume-mcp", "OCI image registry")
-	flag.StringVar(&imageTag, "image-tag", "latest", "image tag for all instances")
-	flag.BoolVar(&check, "check", false, "check mode: validate without writing files")
-	flag.Parse()
+	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+	fs.StringVar(&cfg.Env, "env", cfg.Env, "environment (int, stg, or prd)")
+	fs.StringVar(&cfg.BaseDomain, "base-domain", cfg.BaseDomain, "base domain for ingresses")
+	fs.StringVar(&cfg.Registry, "registry", cfg.Registry, "OCI image registry")
+	fs.StringVar(&cfg.ImageTag, "image-tag", "", "image tag for all instances (required)")
+	fs.BoolVar(&cfg.Check, "check", false, "check mode: validate without writing files")
 
-	if !EnvValidation(env) {
-		fmt.Fprintf(os.Stderr, "error: invalid env %q: must be int, stg, or prd\n", env)
+	if err := fs.Parse(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
-	docsDir := "docs"
-	instances, warns := Discover(docsDir)
+	if err := run(cfg); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(cfg *Config) error {
+	if !EnvValidation(cfg.Env) {
+		return fmt.Errorf("invalid env %q: must be int, stg, or prd", cfg.Env)
+	}
+
+	if cfg.ImageTag == "" {
+		return fmt.Errorf("--image-tag is required")
+	}
+
+	if cfg.ImageTag == "latest" {
+		return fmt.Errorf("image-tag 'latest' is forbidden; use a fixed digest")
+	}
+
+	// Strict SHA256 validation
+	if strings.HasPrefix(cfg.ImageTag, "sha256:") {
+		if !validDigest.MatchString(cfg.ImageTag) {
+			return fmt.Errorf("invalid image-tag %q: SHA256 digest must be lowercase hex (64 chars)", cfg.ImageTag)
+		}
+	}
+
+	docsDir := cfg.DocsDir
+	instances, warns, err := Discover(docsDir)
+	if err != nil {
+		return fmt.Errorf("discover: %w", err)
+	}
 
 	for _, w := range warns {
-		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
+		fmt.Fprintln(os.Stderr, "warning: "+w)
 	}
 
-	if check {
-		fmt.Printf("checked %d instances\n", len(instances))
-		os.Exit(0)
+	if cfg.Check {
+		// Check catalog drift
+		generatedCatalogs := make(map[string][]byte)
+		for _, inst := range instances {
+			data, err := GenerateCatalogEntry(cfg.Env, cfg.BaseDomain, inst)
+			if err != nil {
+				return fmt.Errorf("generate catalog entry for %s: %w", inst.Name, err)
+			}
+			generatedCatalogs[inst.Name+".yaml"] = data
+		}
+		idxData, err := GenerateCatalogIndex(cfg.Env, instances)
+		if err != nil {
+			return fmt.Errorf("generate catalog index: %w", err)
+		}
+		generatedCatalogs["index.yaml"] = idxData
+
+		existing, err := ReadExistingCatalogFiles(cfg.Env)
+		if err != nil {
+			return fmt.Errorf("read existing catalog files: %w", err)
+		}
+
+		diffs := CalculateDifferences(generatedCatalogs, existing)
+		if len(diffs) > 0 {
+			for _, d := range diffs {
+				fmt.Fprintln(os.Stderr, "drift: "+d)
+			}
+			return fmt.Errorf("catalog drift detected")
+		}
+
+		// Check deploy values drift
+		deployData, err := GenerateDeployValues(cfg.Env, cfg.BaseDomain, cfg.Registry, cfg.ImageTag, instances)
+		if err != nil {
+			return fmt.Errorf("generate deploy values: %w", err)
+		}
+		deployPath := filepath.Join("deploy", "generated", cfg.Env+".yaml")
+		existingDeploy, err := os.ReadFile(deployPath)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return fmt.Errorf("drift: missing deploy/generated/%s.yaml", cfg.Env)
+			}
+			return fmt.Errorf("read existing deploy files: %w", err)
+		}
+		if string(deployData) != string(existingDeploy) {
+			return fmt.Errorf("drift: deploy/generated/%s.yaml changed", cfg.Env)
+		}
+
+		fmt.Fprintln(os.Stdout, "checked "+fmt.Sprintf("%d instances, no drift", len(instances)))
+		return nil
 	}
 
-	if err := WriteDeployValues(env, instances, registry, imageTag); err != nil {
-		fmt.Fprintf(os.Stderr, "error: write deploy values: %v\n", err)
-		os.Exit(1)
+	// Generate deploy values
+	deployData, err := GenerateDeployValues(cfg.Env, cfg.BaseDomain, cfg.Registry, cfg.ImageTag, instances)
+	if err != nil {
+		return fmt.Errorf("generate deploy values: %w", err)
 	}
 
-	if err := WriteCatalogEntries(env, instances, registry, imageTag); err != nil {
-		fmt.Fprintf(os.Stderr, "error: write catalog entries: %v\n", err)
-		os.Exit(1)
+	// Generate catalog entries
+	generatedCatalogs := make(map[string][]byte)
+	for _, inst := range instances {
+		data, err := GenerateCatalogEntry(cfg.Env, cfg.BaseDomain, inst)
+		if err != nil {
+			return fmt.Errorf("generate catalog entry for %s: %w", inst.Name, err)
+		}
+		generatedCatalogs[inst.Name+".yaml"] = data
 	}
 
-	fmt.Printf("generated deploy and catalog values for %d instance(s)\n", len(instances))
+	// Generate catalog index
+	idxData, err := GenerateCatalogIndex(cfg.Env, instances)
+	if err != nil {
+		return fmt.Errorf("generate catalog index: %w", err)
+	}
+	generatedCatalogs["index.yaml"] = idxData
+
+	// Atomic write
+	if err := WriteOutput(cfg.Env, deployData, generatedCatalogs); err != nil {
+		return fmt.Errorf("write output: %w", err)
+	}
+
+	fmt.Fprintln(os.Stdout, "generated deploy and catalog values for "+fmt.Sprintf("%d instance(s)", len(instances)))
+	return nil
 }

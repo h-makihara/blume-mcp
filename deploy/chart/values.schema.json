@@ -1,14 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["environment", "instances"],
+  "required": [
+    "environment",
+    "instances"
+  ],
   "properties": {
     "environment": {
       "type": "string",
-      "enum": ["int", "stg", "prd"]
-    },
-    "namespace": {
-      "type": "string"
+      "enum": [
+        "int",
+        "stg",
+        "prd"
+      ]
     },
     "namespaceCreate": {
       "type": "boolean"
@@ -17,7 +21,8 @@
       "type": "string"
     },
     "ingressClass": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "tlsIssuer": {
       "type": "string"
@@ -30,7 +35,15 @@
       "minItems": 0,
       "items": {
         "type": "object",
-        "required": ["name", "title", "image", "host", "replicas", "resources"],
+        "required": [
+          "name",
+          "title",
+          "image",
+          "host",
+          "replicas",
+          "resources"
+        ],
+        "additionalProperties": false,
         "properties": {
           "name": {
             "type": "string",
@@ -42,7 +55,19 @@
           },
           "image": {
             "type": "string",
-            "pattern": "^.*:.*$"
+            "not": {
+              "pattern": ":latest$"
+            },
+            "oneOf": [
+              {
+                "description": "Tag-based image reference with optional registry port",
+                "pattern": "^([^/:]+(:[0-9]+)?/)*([^/:]+):[^/]+$"
+              },
+              {
+                "description": "Digest-based image reference with optional registry port",
+                "pattern": "^([^/:]+(:[0-9]+)?/)*([^/:]+)@sha256:[a-f0-9]{64}$"
+              }
+            ]
           },
           "host": {
             "type": "string",
@@ -64,22 +89,42 @@
           },
           "resources": {
             "type": "object",
-            "required": ["requests", "limits"],
+            "required": [
+              "requests",
+              "limits"
+            ],
+            "additionalProperties": false,
             "properties": {
               "requests": {
                 "type": "object",
-                "required": ["cpu", "memory"],
+                "required": [
+                  "cpu",
+                  "memory"
+                ],
+                "additionalProperties": false,
                 "properties": {
-                  "cpu": { "type": "string" },
-                  "memory": { "type": "string" }
+                  "cpu": {
+                    "type": "string"
+                  },
+                  "memory": {
+                    "type": "string"
+                  }
                 }
               },
               "limits": {
                 "type": "object",
-                "required": ["cpu", "memory"],
+                "required": [
+                  "cpu",
+                  "memory"
+                ],
+                "additionalProperties": false,
                 "properties": {
-                  "cpu": { "type": "string" },
-                  "memory": { "type": "string" }
+                  "cpu": {
+                    "type": "string"
+                  },
+                  "memory": {
+                    "type": "string"
+                  }
                 }
               }
             }

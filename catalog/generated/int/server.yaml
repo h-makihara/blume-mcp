@@ -1,16 +1,29 @@
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
-    name: server
-    labels:
-        blume-mcp/env: int
-spec:
-    type: service
-    owner: platform-team
-    provides:
+    name: blume-mcp-server
+    title: Server MCP Documentation
+    description: Server機能と利用方法を検索・参照するMCP
+    tags:
         - server
-    consumes: []
+        - documentation
+        - mcp
+        - blume
+    annotations:
+        blume-mcp.openai.example/aliases: server
+        blume-mcp.openai.example/enabled: "true"
+        blume-mcp.openai.example/environment: int
+        blume-mcp.openai.example/llms-url: http://blume-server.blume-mcp-int.svc.cluster.local/llms.txt
+        blume-mcp.openai.example/mcp-url: http://blume-server.blume-mcp-int.svc.cluster.local/mcp
+        blume-mcp.openai.example/priority: "50"
+        blume-mcp.openai.example/public-mcp-url: https://server.int.mcp.example.com/mcp
     links:
         - url: https://server.int.mcp.example.com
-          name: Server UI
-          type: website
+          title: Documentation
+        - url: https://server.int.mcp.example.com/.well-known/mcp.json
+          title: MCP Discovery
+spec:
+    type: mcp-server
+    lifecycle: production
+    owner: group:default/platform-team
+    system: blume-mcp-platform

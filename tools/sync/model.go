@@ -4,59 +4,118 @@ import "regexp"
 
 var dnsLabelRegex = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
 
-// MCPConfig represents the parsed mcp.yaml structure.
+// MCPConfig represents the parsed mcp.yaml structure per spec section 5.
 type MCPConfig struct {
-	Enabled     bool        `yaml:"enabled"`
-	Title       string      `yaml:"title"`
-	Description string      `yaml:"description"`
-	Metadata    *InstanceMeta `yaml:"metadata"`
+	APIVersion string `yaml:"apiVersion"`
+	Kind       string `yaml:"kind"`
+	Metadata   Meta   `yaml:"metadata"`
+	Spec       Spec   `yaml:"spec"`
 }
 
-// InstanceMeta is the metadata block inside mcp.yaml.
-type InstanceMeta struct {
-	Name   string            `yaml:"name"`
-	Labels map[string]string `yaml:"labels"`
+// Meta is the metadata block inside mcp.yaml.
+type Meta struct {
+	Name        string   `yaml:"name"`
+	Title       string   `yaml:"title"`
+	Description string   `yaml:"description"`
+	Owner       string   `yaml:"owner"`
+	Lifecycle   string   `yaml:"lifecycle"`
+	Tags        []string `yaml:"tags"`
 }
 
-// Instance represents a discovered MCP instance.
-type Instance struct {
+// Spec is the spec block inside mcp.yaml.
+type Spec struct {
+	Enabled    *bool      `yaml:"enabled"`
+	Replicas   Replicas   `yaml:"replicas"`
+	Resources  Resources  `yaml:"resources"`
+	Dispatcher Dispatcher `yaml:"dispatcher"`
+}
+
+// Replicas maps environment names to replica counts.
+type Replicas map[string]int
+
+// Resources holds CPU and memory requests/limits.
+type Resources struct {
+	Requests ResourceSpec `yaml:"requests"`
+	Limits   ResourceSpec `yaml:"limits"`
+}
+
+// ResourceSpec holds a single resource constraint.
+type ResourceSpec struct {
+	CPU    string `yaml:"cpu"`
+	Memory string `yaml:"memory"`
+}
+
+// Dispatcher holds dispatcher-specific configuration.
+type Dispatcher struct {
+	Priority int      `yaml:"priority"`
+	Aliases  []string `yaml:"aliases"`
+}
+
+// InstanceData holds parsed instance data from mcp.yaml.
+type InstanceData struct {
 	Name        string
 	Title       string
 	Description string
-	ImageTag    string
-	Registry    string
-	Env         string
+	Owner       string
+	Lifecycle   string
+	Tags        []string
+	Replicas    Replicas // per-environment replica counts
+	Resources   Resources
+	Priority    int
+	Aliases     []string
 	Dir         string
+}
+
+// Instance represents an instance in deploy values.
+type Instance struct {
+	Name             string    `yaml:"name"`
+	Title            string    `yaml:"title"`
+	Image            string    `yaml:"image"`
+	Host             string    `yaml:"host"`
+	Replicas         int       `yaml:"replicas"`
+	MCPPath          string    `yaml:"mcpPath"`
+	LLMSPath         string    `yaml:"llmsPath"`
+	CatalogEntityRef string    `yaml:"catalogEntityRef"`
+	Resources        Resources `yaml:"resources"`
 }
 
 // DeploymentValues represents the generated deploy/generated/<env>.yaml structure.
 type DeploymentValues struct {
-	Env       string     `yaml:"env"`
-	Instances []Instance `yaml:"instances"`
+	Environment string     `yaml:"environment"`
+	BaseDomain  string     `yaml:"baseDomain"`
+	Instances   []Instance `yaml:"instances"`
 }
 
-// CatalogEntry represents a single Backstage catalog YAML entry.
-type CatalogEntry struct {
-	APIVersion string       `yaml:"apiVersion"`
-	Kind       string       `yaml:"kind"`
-	Metadata   InstanceMeta `yaml:"metadata"`
-	Spec       CatalogSpec  `yaml:"spec"`
+// BackstageComponent represents a single Backstage catalog YAML entry.
+type BackstageComponent struct {
+	APIVersion string        `yaml:"apiVersion"`
+	Kind       string        `yaml:"kind"`
+	Metadata   ComponentMeta `yaml:"metadata"`
+	Spec       ComponentSpec `yaml:"spec"`
 }
 
-// CatalogSpec is the spec block for a Backstage Component.
-type CatalogSpec struct {
-	Type     string        `yaml:"type"`
-	Owner    string        `yaml:"owner"`
-	Provides []string      `yaml:"provides"`
-	Consumes []string      `yaml:"consumes"`
-	Links    []CatalogLink `yaml:"links"`
+// ComponentMeta is the metadata block for a Backstage Component.
+type ComponentMeta struct {
+	Name        string            `yaml:"name"`
+	Title       string            `yaml:"title"`
+	Description string            `yaml:"description"`
+	Tags        []string          `yaml:"tags"`
+	Annotations map[string]string `yaml:"annotations"`
+	Links       []Link            `yaml:"links"`
 }
 
-// CatalogLink is a link inside a catalog spec.
-type CatalogLink struct {
-	URL  string `yaml:"url"`
-	Name string `yaml:"name"`
-	Type string `yaml:"type"`
+// ComponentSpec is the spec block for a Backstage Component.
+type ComponentSpec struct {
+	Type      string `yaml:"type"`
+	Lifecycle string `yaml:"lifecycle"`
+	Owner     string `yaml:"owner"`
+	System    string `yaml:"system"`
+}
+
+// Link is a link inside a Backstage Component.
+type Link struct {
+	URL   string `yaml:"url"`
+	Title string `yaml:"title"`
 }
 
 // EnvValidation checks if env is valid (int, stg, or prd).
@@ -64,7 +123,20 @@ func EnvValidation(env string) bool {
 	return env == "int" || env == "stg" || env == "prd"
 }
 
-// DNSLabelValidation checks if name is a valid DNS label.
+
+
+// Config holds CLI configuration for sync.
+type Config struct {
+	Env        string
+	BaseDomain string
+	Registry   string
+	ImageTag   string
+	Check      bool
+	DocsDir    string
+}
+
+
+// DNSLabelValidation checks if name is a valid DNS label (max 40 chars per spec).
 func DNSLabelValidation(name string) bool {
 	return dnsLabelRegex.MatchString(name)
 }

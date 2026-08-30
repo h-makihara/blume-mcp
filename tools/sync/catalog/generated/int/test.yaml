@@ -1,0 +1,27 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+    name: blume-mcp-test
+    title: Test
+    description: desc
+    tags:
+        - mcp
+        - blume
+    annotations:
+        blume-mcp.openai.example/aliases: test
+        blume-mcp.openai.example/enabled: "true"
+        blume-mcp.openai.example/environment: int
+        blume-mcp.openai.example/llms-url: http://blume-test.blume-mcp-int.svc.cluster.local/llms.txt
+        blume-mcp.openai.example/mcp-url: http://blume-test.blume-mcp-int.svc.cluster.local/mcp
+        blume-mcp.openai.example/priority: "50"
+        blume-mcp.openai.example/public-mcp-url: https://test.int./mcp
+    links:
+        - url: https://test.int.
+          title: Documentation
+        - url: https://test.int./.well-known/mcp.json
+          title: MCP Discovery
+spec:
+    type: mcp-server
+    lifecycle: production
+    owner: group:default/team
+    system: blume-mcp-platform

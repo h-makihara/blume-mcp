@@ -1,0 +1,33 @@
+environment: prd
+baseDomain: mcp.example.com
+instances:
+    - name: agent
+      title: Agent MCP Documentation
+      image: registry.example.com/blume-mcp/agent:test
+      host: agent.prd.mcp.example.com
+      replicas: 2
+      mcpPath: /mcp
+      llmsPath: /llms.txt
+      catalogEntityRef: component:default/blume-mcp-agent
+      resources:
+        requests:
+            cpu: 100m
+            memory: 128Mi
+        limits:
+            cpu: 500m
+            memory: 512Mi
+    - name: server
+      title: Server MCP Documentation
+      image: registry.example.com/blume-mcp/server:test
+      host: server.prd.mcp.example.com
+      replicas: 2
+      mcpPath: /mcp
+      llmsPath: /llms.txt
+      catalogEntityRef: component:default/blume-mcp-server
+      resources:
+        requests:
+            cpu: 100m
+            memory: 128Mi
+        limits:
+            cpu: 500m
+            memory: 512Mi

@@ -12,9 +12,9 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      {{- include "blume-mcp.selectorLabels" $ | nindent 6 }}
       app.kubernetes.io/component: documentation-mcp
-      app.kubernetes.io/part-of: {{ .name }}
+      app.kubernetes.io/part-of: blume-mcp-platform
+      app.kubernetes.io/instance: {{ .name }}
   policyTypes:
     - Ingress
     - Egress
@@ -23,18 +23,13 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+              app.kubernetes.io/component: controller
       ports:
         - protocol: TCP
           port: 4321
-  egress:
-    - to:
-        - namespaceSelector: {}
-      ports:
-        - protocol: TCP
-          port: 443
-        - protocol: TCP
-          port: 53
-        - protocol: UDP
-          port: 53
+  egress: []
 {{- end }}
 {{- end }}

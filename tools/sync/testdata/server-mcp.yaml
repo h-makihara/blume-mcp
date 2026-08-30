@@ -1,0 +1,28 @@
+apiVersion: blume-mcp.openai.example/v1alpha1
+kind: MCPDocumentation
+metadata:
+  name: server
+  title: Server MCP Documentation
+  description: Server機能と利用方法を検索・参照するMCP
+  owner: group:default/platform-team
+  lifecycle: production
+  tags:
+    - server
+    - documentation
+spec:
+  enabled: true
+  replicas:
+    int: 1
+    stg: 1
+    prd: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  dispatcher:
+    priority: 50
+    aliases:
+      - server

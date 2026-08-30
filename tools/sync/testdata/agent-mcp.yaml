@@ -1,0 +1,29 @@
+apiVersion: blume-mcp.openai.example/v1alpha1
+kind: MCPDocumentation
+metadata:
+  name: agent
+  title: Agent MCP Documentation
+  description: Agent機能と利用方法を検索・参照するMCP
+  owner: group:default/platform-team
+  lifecycle: production
+  tags:
+    - agent
+    - documentation
+spec:
+  enabled: true
+  replicas:
+    int: 1
+    stg: 1
+    prd: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  dispatcher:
+    priority: 100
+    aliases:
+      - agent
+      - エージェント

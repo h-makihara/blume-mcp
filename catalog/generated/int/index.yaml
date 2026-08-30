@@ -1,0 +1,13 @@
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+    description: Blume MCP instances for int environment
+    name: blume-mcp-int
+    tags:
+        - blume
+        - mcp
+        - int
+spec:
+    targets:
+        - ./agent.yaml
+        - ./server.yaml

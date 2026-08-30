@@ -1,16 +1,29 @@
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
-    name: agent
-    labels:
-        blume-mcp/env: int
-spec:
-    type: service
-    owner: platform-team
-    provides:
+    name: blume-mcp-agent
+    title: Agent MCP Documentation
+    description: Agent機能と利用方法を検索・参照するMCP
+    tags:
         - agent
-    consumes: []
+        - documentation
+        - mcp
+        - blume
+    annotations:
+        blume-mcp.openai.example/aliases: agent,エージェント
+        blume-mcp.openai.example/enabled: "true"
+        blume-mcp.openai.example/environment: int
+        blume-mcp.openai.example/llms-url: http://blume-agent.blume-mcp-int.svc.cluster.local/llms.txt
+        blume-mcp.openai.example/mcp-url: http://blume-agent.blume-mcp-int.svc.cluster.local/mcp
+        blume-mcp.openai.example/priority: "100"
+        blume-mcp.openai.example/public-mcp-url: https://agent.int.mcp.example.com/mcp
     links:
         - url: https://agent.int.mcp.example.com
-          name: Agent UI
-          type: website
+          title: Documentation
+        - url: https://agent.int.mcp.example.com/.well-known/mcp.json
+          title: MCP Discovery
+spec:
+    type: mcp-server
+    lifecycle: production
+    owner: group:default/platform-team
+    system: blume-mcp-platform

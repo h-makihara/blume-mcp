@@ -1,8 +1,8 @@
 environment: int
-namespace: ""
-namespaceCreate: true
+
+# namespaceCreate removed; use --create-namespace in deploy target if needed
 baseDomain: mcp.example.com
-ingressClass: ""
+ingressClass: nginx
 tlsIssuer: "letsencrypt-prod"
 tlsSecret: ""
 instances: []

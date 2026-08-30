@@ -32,15 +32,14 @@ blume-mcp.openai.example/environment: {{ required "environment is required" .Val
 {{- end }}
 
 {{/*
-Selector labels
+Selector labels (standard for release-level identification)
 */}}
 {{- define "blume-mcp.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "blume-mcp.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Instance-specific labels
+Instance-specific labels (standard for instance-level identification)
 */}}
 {{- define "blume-mcp.instanceLabels" -}}
 app.kubernetes.io/component: documentation-mcp
@@ -48,12 +47,8 @@ app.kubernetes.io/part-of: blume-mcp-platform
 {{- end }}
 
 {{/*
-Generate namespace name
+Generate namespace name (derived, not overridable to prevent split-brain)
 */}}
 {{- define "blume-mcp.namespace" -}}
-{{- if .Values.namespace }}
-{{- .Values.namespace }}
-{{- else }}
 {{- printf "blume-mcp-%s" .Values.environment }}
-{{- end }}
 {{- end }}

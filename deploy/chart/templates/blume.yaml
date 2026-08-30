@@ -23,21 +23,22 @@ metadata:
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
-  annotations:
-    kubernetes.io/description: Blume MCP Deployment for {{ .name }}
+    app.kubernetes.io/instance: {{ .name }}
 spec:
-  replicas: {{ .replicas | default 1 }}
+  replicas: {{ .replicas }}
   selector:
     matchLabels:
       {{- include "blume-mcp.selectorLabels" $ | nindent 6 }}
       app.kubernetes.io/component: documentation-mcp
-      app.kubernetes.io/part-of: {{ .name }}
+      app.kubernetes.io/part-of: blume-mcp-platform
+      app.kubernetes.io/instance: {{ .name }}
   template:
     metadata:
       labels:
         {{- include "blume-mcp.selectorLabels" $ | nindent 8 }}
         app.kubernetes.io/component: documentation-mcp
-        app.kubernetes.io/part-of: {{ .name }}
+        app.kubernetes.io/part-of: blume-mcp-platform
+        app.kubernetes.io/instance: {{ .name }}
       annotations:
         kubernetes.io/description: Blume MCP instance {{ .name }}
     spec:
@@ -104,6 +105,7 @@ metadata:
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
+    app.kubernetes.io/instance: {{ .name }}
 spec:
   type: ClusterIP
   ports:
@@ -114,7 +116,8 @@ spec:
   selector:
     {{- include "blume-mcp.selectorLabels" $ | nindent 4 }}
     app.kubernetes.io/component: documentation-mcp
-    app.kubernetes.io/part-of: {{ .name }}
+    app.kubernetes.io/part-of: blume-mcp-platform
+    app.kubernetes.io/instance: {{ .name }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -124,6 +127,7 @@ metadata:
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
+    app.kubernetes.io/instance: {{ .name }}
   annotations:
     kubernetes.io/tls-acme: "true"
     {{- if $.Values.ingressClass }}
@@ -133,40 +137,12 @@ metadata:
     cert-manager.io/cluster-issuer: {{ $.Values.tlsIssuer }}
     {{- end }}
 spec:
-  {{- if .host }}
+  ingressClassName: {{ required "ingressClass is required" $.Values.ingressClass }}
   rules:
     - host: {{ .host }}
       http:
         paths:
           - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: blume-{{ .name }}
-                port:
-                  number: 80
-          - path: /mcp
-            pathType: Prefix
-            backend:
-              service:
-                name: blume-{{ .name }}
-                port:
-                  number: 80
-          - path: {{ .llmsPath | default "/llms.txt" }}
-            pathType: Prefix
-            backend:
-              service:
-                name: blume-{{ .name }}
-                port:
-                  number: 80
-          - path: /.well-known/mcp.json
-            pathType: Prefix
-            backend:
-              service:
-                name: blume-{{ .name }}
-                port:
-                  number: 80
-          - path: /healthz
             pathType: Prefix
             backend:
               service:
@@ -183,7 +159,6 @@ spec:
         - {{ .host }}
       secretName: blume-{{ .name }}-tls
     {{- end }}
-  {{- end }}
 ---
 {{- if ge (int .replicas) 2 }}
 apiVersion: policy/v1
@@ -194,12 +169,14 @@ metadata:
   labels:
     {{- include "blume-mcp.labels" $ | nindent 4 }}
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
+    app.kubernetes.io/instance: {{ .name }}
 spec:
   minAvailable: 1
   selector:
     matchLabels:
       {{- include "blume-mcp.selectorLabels" $ | nindent 6 }}
       app.kubernetes.io/component: documentation-mcp
-      app.kubernetes.io/part-of: {{ .name }}
+      app.kubernetes.io/part-of: blume-mcp-platform
+      app.kubernetes.io/instance: {{ .name }}
 {{- end }}
 {{- end }}

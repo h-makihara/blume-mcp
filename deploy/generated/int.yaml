@@ -1,16 +1,33 @@
-env: int
+environment: int
+baseDomain: mcp.example.com
 instances:
     - name: agent
-      title: Agent
-      description: An MCP instance for agent documentation and tooling.
-      imagetag: test
-      registry: registry.example.com/blume-mcp
-      env: ""
-      dir: agent
+      title: Agent MCP Documentation
+      image: registry.example.com/blume-mcp/agent:test
+      host: agent.int.mcp.example.com
+      replicas: 1
+      mcpPath: /mcp
+      llmsPath: /llms.txt
+      catalogEntityRef: component:default/blume-mcp-agent
+      resources:
+        requests:
+            cpu: 100m
+            memory: 128Mi
+        limits:
+            cpu: 500m
+            memory: 512Mi
     - name: server
-      title: Server
-      description: An MCP instance for server documentation.
-      imagetag: test
-      registry: registry.example.com/blume-mcp
-      env: ""
-      dir: server
+      title: Server MCP Documentation
+      image: registry.example.com/blume-mcp/server:test
+      host: server.int.mcp.example.com
+      replicas: 1
+      mcpPath: /mcp
+      llmsPath: /llms.txt
+      catalogEntityRef: component:default/blume-mcp-server
+      resources:
+        requests:
+            cpu: 100m
+            memory: 128Mi
+        limits:
+            cpu: 500m
+            memory: 512Mi
