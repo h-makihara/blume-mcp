@@ -1,9 +1,0 @@
-{{- if eq .Values.namespaceCreate true -}}
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: {{ include "blume-mcp.namespace" $ }}
-  labels:
-    {{- include "blume-mcp.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: namespace
-{{- end }}

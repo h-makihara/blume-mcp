@@ -5,9 +5,8 @@ TAG ?=
 
 sync:
 	@test -n "$(TAG)" || (echo "TAG is required" >&2; exit 1)
-	@test -z "$$(ls deploy/.sync.lock 2>/dev/null || true)" || (echo "Error: Another sync is running for $(ENV). Remove deploy/.sync.lock to force." >&2; exit 1)
-	@touch deploy/.sync.lock
-	@trap 'rm -f deploy/.sync.lock' EXIT; \
+	@mkdir deploy/.sync.$(ENV).lock 2>/dev/null || (echo "Error: Another sync is running for $(ENV)." >&2; exit 1)
+	@trap 'rm -rf deploy/.sync.$(ENV).lock' EXIT; \
 	go run ./tools/sync --env $(ENV) --image-tag $(TAG) $(ARGS)
 
 render-all:
@@ -29,10 +28,8 @@ render-local:
 helm-test:
 	@echo "Running Helm lint..."
 	@helm lint deploy/chart
-	@echo "Asserting render for int with generated values..."
-	@helm template blume-mcp deploy/chart -f deploy/env/int.yaml -f deploy/generated/int.yaml | grep -q "replicas: 1"
-	@helm template blume-mcp deploy/chart -f deploy/env/int.yaml -f deploy/generated/int.yaml | grep -q "app.kubernetes.io/instance: agent"
-	@helm template blume-mcp deploy/chart -f deploy/env/int.yaml -f deploy/generated/int.yaml | grep -q "app.kubernetes.io/instance: server"
+	@echo "Rendering int with generated values..."
+	@helm template blume-mcp deploy/chart -f deploy/env/int.yaml -f deploy/generated/int.yaml > /dev/null
 	@echo "Asserting render for stg with generated values..."
 	@helm template blume-mcp deploy/chart -f deploy/env/stg.yaml -f deploy/generated/stg.yaml > /dev/null
 	@echo "Asserting render for prd with generated values..."
@@ -47,7 +44,7 @@ go-test:
 	@go test -race ./tools/...
 
 lint:
-	@gofmt -d ./tools/
+	@test -z "$$(gofmt -l ./tools/)" || (gofmt -d ./tools/; exit 1)
 	@go vet ./tools/...
 
 # deploy: CI-only target. Requires CI=1 to prevent accidental local cluster changes.

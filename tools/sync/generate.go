@@ -334,13 +334,13 @@ func GenerateCatalogIndex(env string, instances []InstanceData) ([]byte, error) 
 // If deploy replacement fails after catalog replacement, the old catalog is
 // restored before the error is returned.
 // Note: Concurrent sync for the same environment is not supported without external locking.
-func WriteOutput(env string, deployData []byte, catalogEntries map[string][]byte) error {
-	deployParent := filepath.Join("deploy", "generated")
+func WriteOutput(deployRoot, catalogRoot, env string, deployData []byte, catalogEntries map[string][]byte) error {
+	deployParent := filepath.Join(deployRoot, "generated")
 	if err := os.MkdirAll(deployParent, 0755); err != nil {
 		return fmt.Errorf("mkdir deploy parent: %w", err)
 	}
 
-	catParent := filepath.Join("catalog", "generated")
+	catParent := filepath.Join(catalogRoot, "generated")
 	if err := os.MkdirAll(catParent, 0755); err != nil {
 		return fmt.Errorf("mkdir catalog parent: %w", err)
 	}
@@ -424,8 +424,8 @@ func WriteOutput(env string, deployData []byte, catalogEntries map[string][]byte
 }
 
 // ReadExistingCatalogFiles reads existing catalog files for an environment.
-func ReadExistingCatalogFiles(env string) (map[string]string, error) {
-	dir := filepath.Join("catalog", "generated", env)
+func ReadExistingCatalogFiles(catalogRoot, env string) (map[string]string, error) {
+	dir := filepath.Join(catalogRoot, "generated", env)
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -468,5 +468,6 @@ func CalculateDifferences(generated map[string][]byte, existing map[string]strin
 		}
 	}
 
+	sort.Strings(diffs)
 	return diffs
 }

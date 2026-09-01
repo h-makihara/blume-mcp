@@ -10,6 +10,7 @@ import (
 )
 
 var validDigest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
+var validTag = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$`)
 
 func main() {
 	cfg := &Config{
@@ -37,24 +38,31 @@ func main() {
 	}
 }
 
+// ValidateImageTag ensures the image tag is a valid OCI/Docker tag or SHA256 digest.
+func ValidateImageTag(tag string) error {
+	if tag == "" {
+		return fmt.Errorf("--image-tag is required")
+	}
+	if tag == "latest" {
+		return fmt.Errorf("image-tag 'latest' is forbidden; use a fixed digest")
+	}
+	if strings.HasPrefix(tag, "sha256:") {
+		if !validDigest.MatchString(tag) {
+			return fmt.Errorf("invalid image-tag %q: SHA256 digest must be lowercase hex (64 chars)", tag)
+		}
+	} else if !validTag.MatchString(tag) {
+		return fmt.Errorf("invalid image-tag %q: must be a valid OCI/Docker tag (1-128 chars)", tag)
+	}
+	return nil
+}
+
 func run(cfg *Config) error {
 	if !EnvValidation(cfg.Env) {
 		return fmt.Errorf("invalid env %q: must be int, stg, or prd", cfg.Env)
 	}
 
-	if cfg.ImageTag == "" {
-		return fmt.Errorf("--image-tag is required")
-	}
-
-	if cfg.ImageTag == "latest" {
-		return fmt.Errorf("image-tag 'latest' is forbidden; use a fixed digest")
-	}
-
-	// Strict SHA256 validation
-	if strings.HasPrefix(cfg.ImageTag, "sha256:") {
-		if !validDigest.MatchString(cfg.ImageTag) {
-			return fmt.Errorf("invalid image-tag %q: SHA256 digest must be lowercase hex (64 chars)", cfg.ImageTag)
-		}
+	if err := ValidateImageTag(cfg.ImageTag); err != nil {
+		return err
 	}
 
 	docsDir := cfg.DocsDir
@@ -65,6 +73,15 @@ func run(cfg *Config) error {
 
 	for _, w := range warns {
 		fmt.Fprintln(os.Stderr, "warning: "+w)
+	}
+
+	deployDir := cfg.DeployDir
+	if deployDir == "" {
+		deployDir = "deploy"
+	}
+	catalogDir := cfg.CatalogDir
+	if catalogDir == "" {
+		catalogDir = "catalog"
 	}
 
 	if cfg.Check {
@@ -83,7 +100,7 @@ func run(cfg *Config) error {
 		}
 		generatedCatalogs["index.yaml"] = idxData
 
-		existing, err := ReadExistingCatalogFiles(cfg.Env)
+		existing, err := ReadExistingCatalogFiles(catalogDir, cfg.Env)
 		if err != nil {
 			return fmt.Errorf("read existing catalog files: %w", err)
 		}
@@ -101,7 +118,7 @@ func run(cfg *Config) error {
 		if err != nil {
 			return fmt.Errorf("generate deploy values: %w", err)
 		}
-		deployPath := filepath.Join("deploy", "generated", cfg.Env+".yaml")
+		deployPath := filepath.Join(deployDir, "generated", cfg.Env+".yaml")
 		existingDeploy, err := os.ReadFile(deployPath)
 		if err != nil {
 			if os.IsNotExist(err) {
@@ -141,7 +158,7 @@ func run(cfg *Config) error {
 	generatedCatalogs["index.yaml"] = idxData
 
 	// Atomic write
-	if err := WriteOutput(cfg.Env, deployData, generatedCatalogs); err != nil {
+	if err := WriteOutput(deployDir, catalogDir, cfg.Env, deployData, generatedCatalogs); err != nil {
 		return fmt.Errorf("write output: %w", err)
 	}
 

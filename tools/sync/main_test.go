@@ -1,10 +1,15 @@
 package main
 
 import (
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // TestDiscover ensures that:
@@ -12,6 +17,122 @@ import (
 // - Directory name and metadata.name mismatch is rejected.
 // - Unknown fields are rejected.
 // - Missing required fields are rejected.
+
+// TestCheckMode ensures that --check mode detects drift without modifying files.
+func TestCheckMode(t *testing.T) {
+	docsDir := t.TempDir()
+	// Create a valid mcp.yaml
+	dirPath := filepath.Join(docsDir, "test")
+	os.MkdirAll(dirPath, 0755)
+	path := filepath.Join(dirPath, "mcp.yaml")
+	content := "apiVersion: blume-mcp.openai.example/v1alpha1\nkind: MCPDocumentation\nmetadata:\n  name: test\n  title: Test\n  description: desc\n  owner: group:default/team\n  lifecycle: production\nspec:\n  enabled: true\n  replicas:\n    int: 1\n    stg: 1\n    prd: 1\n  resources:\n    requests:\n      cpu: 100m\n      memory: 128Mi\n    limits:\n      cpu: 500m\n      memory: 512Mi\n  dispatcher:\n    priority: 50\n    aliases:\n      - test\n"
+	os.WriteFile(path, []byte(content), 0644)
+	idxPath := filepath.Join(docsDir, "test", "index.md")
+	os.WriteFile(idxPath, []byte("# test"), 0644)
+
+	// Create valid deploy/catalog files in temp dirs
+	deployDir := t.TempDir()
+	catalogDir := t.TempDir()
+
+	// Generate valid content
+	instances, _, err := Discover(docsDir)
+	if err != nil {
+		t.Fatalf("discover error: %v", err)
+	}
+
+	deployData, err := GenerateDeployValues("int", "mcp.example.com", "registry.example.com/blume-mcp", "v1.0.0", instances)
+	if err != nil {
+		t.Fatalf("generate deploy values error: %v", err)
+	}
+
+	generatedCatalogs := make(map[string][]byte)
+	for _, inst := range instances {
+		data, err := GenerateCatalogEntry("int", "mcp.example.com", inst)
+		if err != nil {
+			t.Fatalf("generate catalog entry error: %v", err)
+		}
+		generatedCatalogs[inst.Name+".yaml"] = data
+	}
+	idxData, err := GenerateCatalogIndex("int", instances)
+	if err != nil {
+		t.Fatalf("generate catalog index error: %v", err)
+	}
+	generatedCatalogs["index.yaml"] = idxData
+
+	// Write valid content to temp dirs (matching expected paths)
+	deployPath := filepath.Join(deployDir, "generated", "int"+".yaml")
+	os.MkdirAll(filepath.Dir(deployPath), 0755)
+	os.WriteFile(deployPath, deployData, 0644)
+
+	for name, data := range generatedCatalogs {
+		filePath := filepath.Join(catalogDir, "generated", "int", name)
+		os.MkdirAll(filepath.Dir(filePath), 0755)
+		os.WriteFile(filePath, data, 0644)
+	}
+
+	// Test with no drift
+	cfg := &Config{
+		Env:        "int",
+		DocsDir:    docsDir,
+		ImageTag:   "v1.0.0",
+		Check:      true,
+		DeployDir:  deployDir,
+		CatalogDir: catalogDir,
+		BaseDomain: "mcp.example.com",
+		Registry:   "registry.example.com/blume-mcp",
+	}
+	err = run(cfg)
+	if err != nil {
+		t.Errorf("run() expected no error, got: %v", err)
+	}
+
+	// Test with drift (modify deploy file)
+	driftedDeploy := []byte("environment: int\ninstances: []")
+	if err := os.WriteFile(deployPath, driftedDeploy, 0644); err != nil {
+		t.Fatal(err)
+	}
+	catalogPath := filepath.Join(catalogDir, "generated", "int", "test.yaml")
+	catalogBefore, err := os.ReadFile(catalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = run(cfg)
+	if err == nil {
+		t.Errorf("run() expected error due to drift, got nil")
+	}
+	deployAfter, err := os.ReadFile(deployPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(deployAfter, driftedDeploy) {
+		t.Errorf("check mode modified deploy output:\ngot:\n%s\nwant:\n%s", deployAfter, driftedDeploy)
+	}
+	catalogAfter, err := os.ReadFile(catalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(catalogAfter, catalogBefore) {
+		t.Errorf("check mode modified catalog output:\ngot:\n%s\nwant:\n%s", catalogAfter, catalogBefore)
+	}
+
+	if err := os.WriteFile(deployPath, deployData, 0644); err != nil {
+		t.Fatal(err)
+	}
+	driftedCatalog := []byte("kind: Component\nmetadata:\n  name: drifted\n")
+	if err := os.WriteFile(catalogPath, driftedCatalog, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(cfg); err == nil {
+		t.Error("run() expected catalog drift error, got nil")
+	}
+	catalogAfter, err = os.ReadFile(catalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(catalogAfter, driftedCatalog) {
+		t.Errorf("check mode modified drifted catalog output:\ngot:\n%s\nwant:\n%s", catalogAfter, driftedCatalog)
+	}
+}
 func TestDiscover(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -160,12 +281,14 @@ func TestDiscover(t *testing.T) {
 // TestRunImageTagValidation ensures that:
 // - Empty image-tag is rejected.
 // - Invalid SHA256 digests are rejected.
-func TestRunImageTagValidation(t *testing.T) {
+func TestValidateImageTag(t *testing.T) {
 	tests := []struct {
 		name    string
 		tag     string
 		wantErr bool
 	}{
+		{name: "empty", tag: "", wantErr: true},
+		{name: "latest", tag: "latest", wantErr: true},
 		{
 			name:    "valid sha256 digest",
 			tag:     "sha256:a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
@@ -186,30 +309,74 @@ func TestRunImageTagValidation(t *testing.T) {
 			tag:     "v1.0.0",
 			wantErr: false,
 		},
+		{name: "valid leading underscore", tag: "_build", wantErr: false},
+		{name: "valid 128 characters", tag: "a" + strings.Repeat("b", 127), wantErr: false},
+		{name: "invalid colon", tag: "v1:bad", wantErr: true},
+		{name: "invalid whitespace", tag: "v1 bad", wantErr: true},
+		{name: "invalid 129 characters", tag: "a" + strings.Repeat("b", 128), wantErr: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			docsDir := t.TempDir()
-			// Create a valid mcp.yaml for discovery
-			dirPath := filepath.Join(docsDir, "test")
-			os.MkdirAll(dirPath, 0755)
-			path := filepath.Join(dirPath, "mcp.yaml")
-			content := "apiVersion: blume-mcp.openai.example/v1alpha1\nkind: MCPDocumentation\nmetadata:\n  name: test\n  title: Test\n  description: desc\n  owner: group:default/team\n  lifecycle: production\nspec:\n  enabled: true\n  replicas:\n    int: 1\n    stg: 1\n    prd: 1\n  resources:\n    requests:\n      cpu: 100m\n      memory: 128Mi\n    limits:\n      cpu: 500m\n      memory: 512Mi\n  dispatcher:\n    priority: 50\n    aliases:\n      - test\n"
-			os.WriteFile(path, []byte(content), 0644)
-			idxPath := filepath.Join(docsDir, "test", "index.md")
-			os.WriteFile(idxPath, []byte("# test"), 0644)
-
-			cfg := &Config{
-				Env:     "int",
-				DocsDir: docsDir,
-				ImageTag: tt.tag,
-			}
-			err := run(cfg)
+			err := ValidateImageTag(tt.tag)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("run() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("ValidateImageTag() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestRunUsesDefaultOutputRoots(t *testing.T) {
+	tempDir := t.TempDir()
+	oldDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(tempDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(oldDir); err != nil {
+			t.Errorf("restore working directory: %v", err)
+		}
+	})
+
+	docsDir := filepath.Join(tempDir, "docs")
+	createMCPYAML(t, docsDir, "test", true, "Test", "desc")
+	createIndex(t, docsDir, "test")
+	err = run(&Config{
+		Env:        "int",
+		BaseDomain: "mcp.example.com",
+		Registry:   "registry.example.com/blume-mcp",
+		ImageTag:   "v1.0.0",
+		DocsDir:    docsDir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{
+		filepath.Join("deploy", "generated", "int.yaml"),
+		filepath.Join("catalog", "generated", "int", "test.yaml"),
+		filepath.Join("catalog", "generated", "int", "index.yaml"),
+	} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("expected output %s: %v", path, err)
+		}
+	}
+	if _, err := os.Stat("generated"); !os.IsNotExist(err) {
+		t.Errorf("unexpected root generated directory: %v", err)
+	}
+}
+
+func TestCalculateDifferencesIsSorted(t *testing.T) {
+	got := CalculateDifferences(
+		map[string][]byte{"a.yaml": []byte("new")},
+		map[string]string{"z.yaml": "stale"},
+	)
+	want := []string{"new file: a.yaml", "stale file: z.yaml"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CalculateDifferences() = %v, want %v", got, want)
 	}
 }
 
@@ -241,4 +408,93 @@ func boolStr(b bool) string {
 		return "true"
 	}
 	return "false"
+}
+
+func TestHelmSelectorsAreInstanceSpecific(t *testing.T) {
+	resources := renderHelmResources(t, "prd")
+	for _, instance := range []string{"agent", "server"} {
+		deployment := resources["Deployment/blume-"+instance]
+		assertNestedValue(t, deployment, instance, "spec", "selector", "matchLabels", "app.kubernetes.io/instance")
+		assertNestedValue(t, deployment, instance, "spec", "template", "metadata", "labels", "app.kubernetes.io/instance")
+
+		service := resources["Service/blume-"+instance]
+		assertNestedValue(t, service, instance, "spec", "selector", "app.kubernetes.io/instance")
+
+		pdb := resources["PodDisruptionBudget/blume-"+instance]
+		assertNestedValue(t, pdb, instance, "spec", "selector", "matchLabels", "app.kubernetes.io/instance")
+	}
+}
+
+func TestHelmSchemaRejectsInvalidImageTag(t *testing.T) {
+	cmd := exec.Command(
+		"helm", "template", "blume-mcp", "../../deploy/chart",
+		"-f", "../../deploy/env/int.yaml",
+		"-f", "../../deploy/generated/int.yaml",
+		"--set-string", "instances[0].image=registry.example.com/blume-mcp/agent:v1:bad",
+	)
+	output, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("helm accepted invalid image tag:\n%s", output)
+	}
+	if !strings.Contains(string(output), "/instances/0/image") || !strings.Contains(string(output), "does not match pattern") {
+		t.Fatalf("helm failed for an unrelated reason: %v\n%s", err, output)
+	}
+}
+
+func renderHelmResources(t *testing.T, env string) map[string]map[string]interface{} {
+	t.Helper()
+	cmd := exec.Command(
+		"helm", "template", "blume-mcp", "../../deploy/chart",
+		"-f", "../../deploy/env/"+env+".yaml",
+		"-f", "../../deploy/generated/"+env+".yaml",
+	)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("helm template: %v\n%s", err, output)
+	}
+
+	resources := make(map[string]map[string]interface{})
+	decoder := yaml.NewDecoder(strings.NewReader(string(output)))
+	for {
+		var resource map[string]interface{}
+		err := decoder.Decode(&resource)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("decode rendered manifest: %v", err)
+		}
+		if len(resource) == 0 {
+			continue
+		}
+		metadata, ok := resource["metadata"].(map[string]interface{})
+		if !ok {
+			t.Fatalf("resource has no metadata: %v", resource)
+		}
+		kind, _ := resource["kind"].(string)
+		name, _ := metadata["name"].(string)
+		resources[kind+"/"+name] = resource
+	}
+	return resources
+}
+
+func assertNestedValue(t *testing.T, root map[string]interface{}, want string, path ...string) {
+	t.Helper()
+	if root == nil {
+		t.Fatalf("missing rendered resource for %s", strings.Join(path, "."))
+	}
+	var value interface{} = root
+	for _, key := range path {
+		mapping, ok := value.(map[string]interface{})
+		if !ok {
+			t.Fatalf("%s is not a mapping", strings.Join(path, "."))
+		}
+		value, ok = mapping[key]
+		if !ok {
+			t.Fatalf("missing %s", strings.Join(path, "."))
+		}
+	}
+	if value != want {
+		t.Errorf("%s = %v, want %s", strings.Join(path, "."), value, want)
+	}
 }

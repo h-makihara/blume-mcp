@@ -123,8 +123,6 @@ func EnvValidation(env string) bool {
 	return env == "int" || env == "stg" || env == "prd"
 }
 
-
-
 // Config holds CLI configuration for sync.
 type Config struct {
 	Env        string
@@ -133,8 +131,9 @@ type Config struct {
 	ImageTag   string
 	Check      bool
 	DocsDir    string
+	DeployDir  string
+	CatalogDir string
 }
-
 
 // DNSLabelValidation checks if name is a valid DNS label (max 40 chars per spec).
 func DNSLabelValidation(name string) bool {
