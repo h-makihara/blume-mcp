@@ -1,0 +1,19 @@
+[
+  {
+    "apiVersion": "backstage.io/v1alpha1",
+    "kind": "Component",
+    "metadata": {
+      "name": "test-instance",
+      "title": "Test Instance",
+      "owner": "team",
+      "annotations": {
+        "blume-mcp.openai.example/v1alpha1": "{\"environment\": \"int\"}"
+      }
+    },
+    "spec": {
+      "type": "mcp-server",
+      "enabled": true,
+      "environment": "int"
+    }
+  }
+]

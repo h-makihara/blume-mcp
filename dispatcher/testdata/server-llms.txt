@@ -1,0 +1,8 @@
+# Server LLMs
+
+This is a sample llms.txt file for testing purposes.
+
+## Endpoints
+- /api/server
+- /api/inference
+- /api/models

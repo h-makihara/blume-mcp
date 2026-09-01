@@ -1,0 +1,8 @@
+# Agent LLMs
+
+This is a sample llms.txt file for testing purposes.
+
+## Endpoints
+- /api/agent
+- /api/chat
+- /api/completion
