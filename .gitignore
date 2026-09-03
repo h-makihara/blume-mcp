@@ -37,3 +37,4 @@ node_modules/
 blume-runtime/.blume/
 blume-runtime/dist/
 .pnpm-store/
+.worktrees/
