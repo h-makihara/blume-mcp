@@ -196,6 +196,7 @@ func (c *Client) parseComponent(comp Component, env string) (model.Instance, err
 
 	name, _ := metadata["name"].(string)
 	title, _ := metadata["title"].(string)
+	description, _ := metadata["description"].(string)
 	owner, _ := spec["owner"].(string)
 
 	// Safely extract URLs from annotations
@@ -232,6 +233,7 @@ func (c *Client) parseComponent(comp Component, env string) (model.Instance, err
 	return model.Instance{
 		Name:        name,
 		Title:       title,
+		Description: description,
 		Owner:       owner,
 		Kind:        comp.Kind,
 		LLMSURL:     llmsURL,

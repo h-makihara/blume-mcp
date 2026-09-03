@@ -25,7 +25,7 @@ func testClient(t *testing.T, body string) *Client {
 }
 
 func TestDiscoverGeneratedComponent(t *testing.T) {
-	body := `[{"apiVersion":"backstage.io/v1alpha1","kind":"Component","metadata":{"name":"blume-mcp-agent","title":"Agent","annotations":{"blume-mcp.openai.example/enabled":"true","blume-mcp.openai.example/environment":"int","blume-mcp.openai.example/llms-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/llms.txt","blume-mcp.openai.example/mcp-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/mcp","blume-mcp.openai.example/priority":"100","blume-mcp.openai.example/aliases":"agent,エージェント"}},"spec":{"type":"mcp-server","owner":"group:default/platform-team"}}]`
+	body := `[{"apiVersion":"backstage.io/v1alpha1","kind":"Component","metadata":{"name":"blume-mcp-agent","title":"Agent","description":"Agent documentation","annotations":{"blume-mcp.openai.example/enabled":"true","blume-mcp.openai.example/environment":"int","blume-mcp.openai.example/llms-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/llms.txt","blume-mcp.openai.example/mcp-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/mcp","blume-mcp.openai.example/priority":"100","blume-mcp.openai.example/aliases":"agent,エージェント"}},"spec":{"type":"mcp-server","owner":"group:default/platform-team"}}]`
 
 	instances, err := testClient(t, body).Discover(context.Background())
 	if err != nil {
@@ -40,6 +40,9 @@ func TestDiscoverGeneratedComponent(t *testing.T) {
 	}
 	if got.Priority != 100 || len(got.Aliases) != 2 || got.Aliases[1] != "エージェント" {
 		t.Fatalf("annotations not parsed: %+v", got)
+	}
+	if got.Description != "Agent documentation" {
+		t.Fatalf("Description = %q, want Agent documentation", got.Description)
 	}
 }
 

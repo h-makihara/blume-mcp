@@ -9,6 +9,7 @@ import (
 type Instance struct {
 	Name        string
 	Title       string
+	Description string
 	Owner       string
 	Kind        string
 	Environment string
@@ -78,4 +79,12 @@ type Match struct {
 	SectionTitle string
 	SectionText  string
 	Score        float64
+}
+
+// Candidate represents a routed MCP instance.
+type Candidate struct {
+	Name   string
+	Score  float64
+	Reason string
+	MCPURL string
 }
