@@ -41,9 +41,9 @@ Prometheus metrics remain in the next Task 6 slice.
 
 The catalog client requires both values for an enabled instance. The internal
 URL continues to use the existing SSRF-oriented cluster allowlist validation.
-The public URL must be an absolute HTTPS URL with no user information, no
-fragment, a non-empty hostname, and the exact `/mcp` path. It is display-only
-and is never accepted as a fetch or proxy target.
+The public URL must be an absolute HTTPS URL with no user information, query,
+or fragment, a non-empty hostname, and the exact `/mcp` path. It is
+display-only and is never accepted as a fetch or proxy target.
 
 Router candidates continue to use the existing JSON field name `mcpUrl`, but
 the value is populated from `PublicMCPURL`. `/v1/instances` also returns only
