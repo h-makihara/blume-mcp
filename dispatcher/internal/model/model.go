@@ -71,3 +71,11 @@ func (s *SnapshotStore) Set(snapshot *Snapshot) {
 	}
 	s.current.Store(&c)
 }
+
+// Match represents a matched section from a document.
+type Match struct {
+	InstanceName string
+	SectionTitle string
+	SectionText  string
+	Score        float64
+}
