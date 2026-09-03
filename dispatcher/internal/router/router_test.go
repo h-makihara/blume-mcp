@@ -3,8 +3,11 @@ package router
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
+	"blume-mcp/dispatcher/internal/index"
 	"blume-mcp/dispatcher/internal/model"
 )
 
@@ -172,4 +175,31 @@ func TestRoutePriority(t *testing.T) {
 			t.Fatalf("unexpected tie order: %+v", got)
 		}
 	})
+}
+
+func BenchmarkRoute100Instances10000Sections(b *testing.B) {
+	instances := make([]model.Instance, 100)
+	documents := make([]model.Document, 100)
+	for i := range instances {
+		name := fmt.Sprintf("instance-%03d", i)
+		instances[i] = model.Instance{Name: name, Title: "Shared routing service"}
+		var content strings.Builder
+		for section := 0; section < 100; section++ {
+			fmt.Fprintf(&content, "# Topic %d\nshared routing topic instance %d section %d\n", section, i, section)
+		}
+		documents[i] = model.Document{InstanceName: name, Content: []byte(content.String())}
+	}
+
+	ctx := context.Background()
+	memory := index.NewMemoryIndex()
+	if err := memory.Replace(ctx, "benchmark", documents); err != nil {
+		b.Fatal(err)
+	}
+	router := New(memory, instances, 0.20, 0.05)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := router.Route(ctx, "shared routing topic", 3); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
