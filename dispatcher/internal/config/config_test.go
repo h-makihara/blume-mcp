@@ -1,6 +1,7 @@
 package config
 
 import (
+	"math"
 	"strings"
 	"testing"
 )
@@ -16,6 +17,58 @@ func TestLoadFromEnvDefaultsHTTPAndRouterConfig(t *testing.T) {
 	if cfg.HTTPAddr != want.HTTPAddr || cfg.RouterTopK != want.RouterTopK ||
 		cfg.RouterMinScore != want.RouterMinScore || cfg.RouterAmbiguityDelta != want.RouterAmbiguityDelta {
 		t.Fatalf("LoadFromEnv() HTTP/router fields = %#v, want %#v", cfg, want)
+	}
+}
+
+func TestLoadFromEnvRejectsMalformedRouterValues(t *testing.T) {
+	tests := []struct {
+		name  string
+		env   string
+		value string
+		want  string
+	}{
+		{name: "malformed topK", env: "ROUTER_TOP_K", value: "not-an-integer", want: "ROUTER_TOP_K"},
+		{name: "malformed minimum score", env: "ROUTER_MIN_SCORE", value: "not-a-float", want: "ROUTER_MIN_SCORE"},
+		{name: "NaN minimum score", env: "ROUTER_MIN_SCORE", value: "NaN", want: "ROUTER_MIN_SCORE"},
+		{name: "positive infinity minimum score", env: "ROUTER_MIN_SCORE", value: "+Inf", want: "ROUTER_MIN_SCORE"},
+		{name: "negative infinity ambiguity delta", env: "ROUTER_AMBIGUITY_DELTA", value: "-Inf", want: "ROUTER_AMBIGUITY_DELTA"},
+		{name: "NaN ambiguity delta", env: "ROUTER_AMBIGUITY_DELTA", value: "NaN", want: "ROUTER_AMBIGUITY_DELTA"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HTTP_ADDR", ":8080")
+			t.Setenv("ROUTER_TOP_K", "3")
+			t.Setenv("ROUTER_MIN_SCORE", "0.20")
+			t.Setenv("ROUTER_AMBIGUITY_DELTA", "0.05")
+			t.Setenv(tt.env, tt.value)
+
+			cfg := LoadFromEnv()
+			if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("LoadFromEnv() then Validate() error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestConfigValidateRejectsNonFiniteRouterScores(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		set  func(*Config)
+		want string
+	}{
+		{name: "minimum score NaN", set: func(c *Config) { c.RouterMinScore = math.NaN() }, want: "ROUTER_MIN_SCORE"},
+		{name: "minimum score infinity", set: func(c *Config) { c.RouterMinScore = math.Inf(1) }, want: "ROUTER_MIN_SCORE"},
+		{name: "ambiguity delta NaN", set: func(c *Config) { c.RouterAmbiguityDelta = math.NaN() }, want: "ROUTER_AMBIGUITY_DELTA"},
+		{name: "ambiguity delta infinity", set: func(c *Config) { c.RouterAmbiguityDelta = math.Inf(1) }, want: "ROUTER_AMBIGUITY_DELTA"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := DefaultConfig()
+			tt.set(&cfg)
+			err := cfg.Validate()
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Validate() error = %v, want %q", err, tt.want)
+			}
+		})
 	}
 }
 

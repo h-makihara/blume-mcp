@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"math"
 	"os"
 	"strconv"
 	"time"
@@ -118,10 +119,10 @@ func (c *Config) Validate() error {
 	if c.RouterTopK < 1 || c.RouterTopK > 10 {
 		errs = append(errs, errors.New("ROUTER_TOP_K must be between 1 and 10"))
 	}
-	if c.RouterMinScore < 0 {
+	if c.RouterMinScore < 0 || math.IsNaN(c.RouterMinScore) || math.IsInf(c.RouterMinScore, 0) {
 		errs = append(errs, errors.New("ROUTER_MIN_SCORE must be non-negative"))
 	}
-	if c.RouterAmbiguityDelta < 0 {
+	if c.RouterAmbiguityDelta < 0 || math.IsNaN(c.RouterAmbiguityDelta) || math.IsInf(c.RouterAmbiguityDelta, 0) {
 		errs = append(errs, errors.New("ROUTER_AMBIGUITY_DELTA must be non-negative"))
 	}
 	if len(errs) > 0 {
