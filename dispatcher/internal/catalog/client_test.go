@@ -88,6 +88,7 @@ func TestValidPublicMCPURL(t *testing.T) {
 		{name: "http scheme", raw: "http://public.example/mcp"},
 		{name: "user information", raw: "https://user:password@public.example/mcp"},
 		{name: "fragment", raw: "https://public.example/mcp#fragment"},
+		{name: "empty query delimiter", raw: "https://public.example/mcp?"},
 		{name: "missing host", raw: "https:///mcp"},
 		{name: "wrong path", raw: "https://public.example/other"},
 	}

@@ -87,7 +87,7 @@ func run(ctx context.Context, cfg config.Config, runtime runtimeService, listene
 		return nil
 	}
 
-	httpServer := &http.Server{Handler: server.NewHandler(runtime, cfg.RouterTopK)}
+	httpServer := newHTTPServer(runtime, cfg.RouterTopK)
 	serveDone := make(chan error, 1)
 	go func() {
 		serveDone <- httpServer.Serve(listener)
@@ -128,6 +128,15 @@ func run(ctx context.Context, cfg config.Config, runtime runtimeService, listene
 		serveErr = nil
 	}
 	return errors.Join(serveErr, shutdownErr)
+}
+
+func newHTTPServer(runtime runtimeService, routerTopK int) *http.Server {
+	return &http.Server{
+		Handler:           server.NewHandler(runtime, routerTopK),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 }
 
 // stripInternalDetails removes internal URLs, IPs, and tokens from error messages.

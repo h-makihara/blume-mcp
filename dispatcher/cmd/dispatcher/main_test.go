@@ -104,6 +104,23 @@ func startProcess(t *testing.T, cfg config.Config, runtime processRuntime, liste
 	return cancel, done
 }
 
+func TestNewHTTPServerBoundsSlowClients(t *testing.T) {
+	httpServer := newHTTPServer(processRuntime{}, 3)
+
+	if httpServer.ReadHeaderTimeout != 5*time.Second {
+		t.Errorf("ReadHeaderTimeout = %s, want 5s", httpServer.ReadHeaderTimeout)
+	}
+	if httpServer.ReadTimeout != 10*time.Second {
+		t.Errorf("ReadTimeout = %s, want 10s", httpServer.ReadTimeout)
+	}
+	if httpServer.IdleTimeout != 60*time.Second {
+		t.Errorf("IdleTimeout = %s, want 60s", httpServer.IdleTimeout)
+	}
+	if httpServer.WriteTimeout != 0 {
+		t.Errorf("WriteTimeout = %s, want disabled for streaming responses", httpServer.WriteTimeout)
+	}
+}
+
 func getHealth(t *testing.T, listener net.Listener) {
 	t.Helper()
 	client := &http.Client{Timeout: 5 * time.Second}

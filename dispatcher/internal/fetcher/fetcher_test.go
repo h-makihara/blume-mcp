@@ -157,6 +157,113 @@ func TestFetcherFetchMultiplePartialFailure(t *testing.T) {
 	}
 }
 
+func TestFetcherFetchMultipleCachedFailureIsStale(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Timeout = 5 * time.Second
+	cfg.MaxContentSize = 1024
+	store := model.NewSnapshotStore()
+	requests := 0
+	f := newTestFetcher(cfg, []string{"example.com"}, store, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests++
+		if requests == 1 {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/plain"}},
+				Body:       io.NopCloser(strings.NewReader("cached")),
+			}, nil
+		}
+		return &http.Response{
+			StatusCode: http.StatusBadRequest,
+			Body:       io.NopCloser(strings.NewReader("")),
+		}, nil
+	}))
+
+	instances := []model.Instance{{Name: "cached", LLMSURL: "http://example.com/llms.txt"}}
+	first, err := f.FetchMultiple(context.Background(), instances)
+	if err != nil {
+		t.Fatalf("first FetchMultiple() error = %v", err)
+	}
+	if first.IsStale {
+		t.Fatal("first snapshot is stale after successful fetch")
+	}
+
+	second, err := f.FetchMultiple(context.Background(), instances)
+	if err != nil {
+		t.Fatalf("second FetchMultiple() error = %v", err)
+	}
+	stored := store.Get()
+	for name, snapshot := range map[string]*model.Snapshot{"returned": second, "stored": stored} {
+		if !snapshot.IsStale {
+			t.Errorf("%s snapshot IsStale = false, want true", name)
+		}
+		if len(snapshot.Documents) != 1 || string(snapshot.Documents[0].Content) != "cached" {
+			t.Errorf("%s snapshot Documents = %+v, want cached document", name, snapshot.Documents)
+		}
+	}
+}
+
+func TestFetcherFetchMultipleStoresPartialSnapshotForNextRefresh(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Timeout = 5 * time.Second
+	cfg.MaxContentSize = 1024
+	store := model.NewSnapshotStore()
+	aRequests := 0
+	f := newTestFetcher(cfg, []string{"example.com"}, store, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/a" {
+			aRequests++
+			if aRequests == 1 {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"text/plain"}},
+					Body:       io.NopCloser(strings.NewReader("a-first")),
+				}, nil
+			}
+			return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+		if aRequests == 1 {
+			return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"text/plain"}},
+			Body:       io.NopCloser(strings.NewReader("b-second")),
+		}, nil
+	}))
+
+	instances := []model.Instance{
+		{Name: "a", LLMSURL: "http://example.com/a"},
+		{Name: "b", LLMSURL: "http://example.com/b"},
+	}
+	first, err := f.FetchMultiple(context.Background(), instances)
+	if err != nil {
+		t.Fatalf("first FetchMultiple() error = %v", err)
+	}
+	second, err := f.FetchMultiple(context.Background(), instances)
+	if err != nil {
+		t.Fatalf("second FetchMultiple() error = %v", err)
+	}
+
+	if second.Generation <= first.Generation {
+		t.Errorf("second generation = %d, want greater than first generation %d", second.Generation, first.Generation)
+	}
+	stored := store.Get()
+	for name, snapshot := range map[string]*model.Snapshot{"returned": second, "stored": stored} {
+		if snapshot.Generation != second.Generation || snapshot.PreviousGeneration != first.Generation {
+			t.Errorf("%s snapshot generations = (%d, %d), want (%d, %d)", name, snapshot.Generation, snapshot.PreviousGeneration, second.Generation, first.Generation)
+		}
+		if !snapshot.IsStale {
+			t.Errorf("%s snapshot IsStale = false, want true", name)
+		}
+		documents := make(map[string]string, len(snapshot.Documents))
+		for _, doc := range snapshot.Documents {
+			documents[doc.InstanceName] = string(doc.Content)
+		}
+		if len(documents) != 2 || documents["a"] != "a-first" || documents["b"] != "b-second" {
+			t.Errorf("%s snapshot documents = %v, want cached a and fresh b", name, documents)
+		}
+	}
+}
+
 func TestFetcherFetchMultiple304DoesNotFail(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Timeout = 5 * time.Second

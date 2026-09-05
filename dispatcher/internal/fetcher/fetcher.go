@@ -189,11 +189,11 @@ func (f *Fetcher) FetchMultiple(ctx context.Context, instances []model.Instance)
 				}
 			} else {
 				// Other error
+				hasFailed = true
 				if prevDoc != nil {
 					doc = *prevDoc
 				} else {
 					failedCount++
-					hasFailed = true
 					continue
 				}
 			}
@@ -229,14 +229,16 @@ func (f *Fetcher) FetchMultiple(ctx context.Context, instances []model.Instance)
 			newGen = 1
 		}
 
-		return &model.Snapshot{
+		newSnapshot := &model.Snapshot{
 			Generation:         newGen,
 			PreviousGeneration: currentSnapshot.Generation,
 			Documents:          newDocs,
 			LastFetchedAt:      time.Now(),
 			IsStale:            true,
 			Ready:              true,
-		}, nil
+		}
+		f.snapshot.Set(newSnapshot)
+		return newSnapshot, nil
 	}
 
 	// Full failure on first run: only set Ready=false if no previous snapshot exists

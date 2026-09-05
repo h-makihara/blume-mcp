@@ -254,7 +254,7 @@ func (c *Client) parseComponent(comp Component, env string) (model.Instance, err
 func validPublicMCPURL(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "https" && u.User == nil &&
-		u.Hostname() != "" && u.Fragment == "" && u.RawQuery == "" &&
+		u.Hostname() != "" && u.Fragment == "" && u.RawQuery == "" && !u.ForceQuery &&
 		u.Path == "/mcp"
 }
 
