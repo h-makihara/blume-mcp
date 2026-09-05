@@ -175,10 +175,15 @@ func candidateDTOs(candidates []model.Candidate) []candidateDTO {
 }
 
 func instanceDTOs(instances []model.Instance) []instanceDTO {
-	sorted := append([]model.Instance(nil), instances...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
-	result := make([]instanceDTO, 0, len(sorted))
-	for _, instance := range sorted {
+	enabled := make([]model.Instance, 0, len(instances))
+	for _, instance := range instances {
+		if instance.Enabled {
+			enabled = append(enabled, instance)
+		}
+	}
+	sort.Slice(enabled, func(i, j int) bool { return enabled[i].Name < enabled[j].Name })
+	result := make([]instanceDTO, 0, len(enabled))
+	for _, instance := range enabled {
 		result = append(result, instanceDTO{
 			Name:        instance.Name,
 			Title:       instance.Title,

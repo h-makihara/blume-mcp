@@ -190,21 +190,23 @@ func TestHTTPRoutePropagatesCanceledRequest(t *testing.T) {
 }
 
 func TestHTTPInstances(t *testing.T) {
+	instances := []model.Instance{
+		{Name: "zeta", Title: "Zeta", Description: "zeta description", Enabled: true, Priority: 1, Aliases: nil, LLMSURL: "http://zeta.internal/llms.txt", MCPURL: "http://zeta.internal/mcp", PublicMCPURL: "https://zeta.example.com/mcp", Owner: "secret"},
+		{Name: "disabled", Title: "Disabled", Description: "must not be exposed", Enabled: false, LLMSURL: "http://disabled.internal/llms.txt", MCPURL: "http://disabled.internal/mcp", PublicMCPURL: "https://disabled.example.com/mcp"},
+		{Name: "alpha", Title: "Alpha", Description: "alpha description", Enabled: true, Priority: 2, Aliases: []string{"a"}, LLMSURL: "http://alpha.internal/llms.txt", MCPURL: "http://alpha.internal/mcp", PublicMCPURL: "https://alpha.example.com/mcp"},
+	}
 	handler := newHTTPHandler(t, httpReader{
 		route: func(context.Context, string, int) (RouteResult, error) { return RouteResult{}, nil },
 		view: View{
 			Generation: "generation-7", Ready: true, Stale: true,
-			Instances: []model.Instance{
-				{Name: "zeta", Title: "Zeta", Description: "zeta description", Priority: 1, Aliases: nil, LLMSURL: "http://zeta.internal/llms.txt", MCPURL: "http://zeta.internal/mcp", PublicMCPURL: "https://zeta.example.com/mcp", Owner: "secret"},
-				{Name: "alpha", Title: "Alpha", Description: "alpha description", Priority: 2, Aliases: []string{"a"}, LLMSURL: "http://alpha.internal/llms.txt", MCPURL: "http://alpha.internal/mcp", PublicMCPURL: "https://alpha.example.com/mcp"},
-			},
+			Instances: instances,
 		},
 	})
 	recorder := performHTTP(handler, http.MethodGet, "/v1/instances", "")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d: %s", recorder.Code, http.StatusOK, recorder.Body.String())
 	}
-	if body := recorder.Body.String(); strings.Contains(body, ".internal") || strings.Contains(body, "secret") || strings.Contains(body, "llms") {
+	if body := recorder.Body.String(); strings.Contains(body, ".internal") || strings.Contains(body, "secret") || strings.Contains(body, "llms") || strings.Contains(body, "disabled") {
 		t.Fatalf("internal instance data leaked: %s", body)
 	}
 	var response struct {
@@ -226,6 +228,9 @@ func TestHTTPInstances(t *testing.T) {
 	}
 	if response.Instances[0].MCPURL != "https://alpha.example.com/mcp" || response.Instances[1].Aliases == nil {
 		t.Fatalf("public URL or non-nil aliases missing: %+v", response.Instances)
+	}
+	if instances[0].Name != "zeta" || instances[1].Name != "disabled" || instances[2].Name != "alpha" {
+		t.Fatalf("View instances were mutated: %+v", instances)
 	}
 }
 
