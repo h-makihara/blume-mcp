@@ -18,10 +18,11 @@ import (
 
 const (
 	// Annotation keys
-	AnnotationEnabled     = "blume-mcp.openai.example/enabled"
-	AnnotationEnvironment = "blume-mcp.openai.example/environment"
-	AnnotationLLMSURL     = "blume-mcp.openai.example/llms-url"
-	AnnotationMCPURL      = "blume-mcp.openai.example/mcp-url"
+	AnnotationEnabled      = "blume-mcp.openai.example/enabled"
+	AnnotationEnvironment  = "blume-mcp.openai.example/environment"
+	AnnotationLLMSURL      = "blume-mcp.openai.example/llms-url"
+	AnnotationMCPURL       = "blume-mcp.openai.example/mcp-url"
+	AnnotationPublicMCPURL = "blume-mcp.openai.example/public-mcp-url"
 )
 
 // Client interacts with Backstage Catalog API.
@@ -201,12 +202,13 @@ func (c *Client) parseComponent(comp Component, env string) (model.Instance, err
 
 	// Safely extract URLs from annotations
 	annMap := getAnnotations(metadata)
-	var llmsURL, mcpURL string
+	var llmsURL, mcpURL, publicMCPURL string
 	var priority int
 	var aliases []string
 	if annMap != nil {
 		llmsURL, _ = annMap[AnnotationLLMSURL].(string)
 		mcpURL, _ = annMap[AnnotationMCPURL].(string)
+		publicMCPURL, _ = annMap[AnnotationPublicMCPURL].(string)
 		if p, ok := annMap["blume-mcp.openai.example/priority"].(string); ok {
 			var err error
 			priority, err = strconv.Atoi(p)
@@ -223,26 +225,37 @@ func (c *Client) parseComponent(comp Component, env string) (model.Instance, err
 		}
 	}
 
-	if name == "" || llmsURL == "" || mcpURL == "" {
-		return model.Instance{}, fmt.Errorf("missing required fields: name, llms-url, mcp-url")
+	if name == "" || llmsURL == "" || mcpURL == "" || publicMCPURL == "" {
+		return model.Instance{}, fmt.Errorf("missing required fields: name, llms-url, mcp-url, public-mcp-url")
 	}
 	if !validURL(llmsURL, "/llms.txt", c.cfg.AllowedFetchHostSuffix, env) || !validURL(mcpURL, "/mcp", c.cfg.AllowedFetchHostSuffix, env) {
 		return model.Instance{}, fmt.Errorf("invalid endpoint")
 	}
+	if !validPublicMCPURL(publicMCPURL) {
+		return model.Instance{}, fmt.Errorf("invalid public MCP endpoint")
+	}
 
 	return model.Instance{
-		Name:        name,
-		Title:       title,
-		Description: description,
-		Owner:       owner,
-		Kind:        comp.Kind,
-		LLMSURL:     llmsURL,
-		MCPURL:      mcpURL,
-		Enabled:     true,
-		Environment: env,
-		Priority:    priority,
-		Aliases:     aliases,
+		Name:         name,
+		Title:        title,
+		Description:  description,
+		Owner:        owner,
+		Kind:         comp.Kind,
+		LLMSURL:      llmsURL,
+		MCPURL:       mcpURL,
+		PublicMCPURL: publicMCPURL,
+		Enabled:      true,
+		Environment:  env,
+		Priority:     priority,
+		Aliases:      aliases,
 	}, nil
+}
+
+func validPublicMCPURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.User == nil &&
+		u.Hostname() != "" && u.Fragment == "" && u.RawQuery == "" &&
+		u.Path == "/mcp"
 }
 
 func getString(m map[string]interface{}, key string) string {

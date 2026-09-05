@@ -7,17 +7,18 @@ import (
 
 // Instance represents a discovered MCP instance from Backstage catalog.
 type Instance struct {
-	Name        string
-	Title       string
-	Description string
-	Owner       string
-	Kind        string
-	Environment string
-	LLMSURL     string
-	MCPURL      string
-	Enabled     bool
-	Priority    int
-	Aliases     []string
+	Name         string
+	Title        string
+	Description  string
+	Owner        string
+	Kind         string
+	Environment  string
+	LLMSURL      string
+	MCPURL       string
+	PublicMCPURL string
+	Enabled      bool
+	Priority     int
+	Aliases      []string
 }
 
 // Document represents a fetched llms.txt content with versioning.

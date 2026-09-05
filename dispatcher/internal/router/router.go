@@ -73,7 +73,7 @@ func (r *Router) Route(ctx context.Context, query string, topK int) ([]model.Can
 			Name:   instance.Name,
 			Score:  score,
 			Reason: strings.Join(signals, ", "),
-			MCPURL: instance.MCPURL,
+			MCPURL: instance.PublicMCPURL,
 		})
 	}
 

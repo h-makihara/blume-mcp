@@ -24,8 +24,8 @@ func (f *fakeSearcher) Search(_ context.Context, query string, _ int) ([]model.M
 
 func TestRouteMetadata(t *testing.T) {
 	instances := []model.Instance{
-		{Name: "agent", Title: "Assistant", Description: "Authentication guide", Aliases: []string{"エージェント"}, MCPURL: "https://agent.example/mcp"},
-		{Name: "server", Title: "Server", Description: "Runtime server", MCPURL: "https://server.example/mcp"},
+		{Name: "agent", Title: "Assistant", Description: "Authentication guide", Aliases: []string{"エージェント"}, MCPURL: "http://agent.internal/mcp", PublicMCPURL: "https://agent.example/mcp"},
+		{Name: "server", Title: "Server", Description: "Runtime server", MCPURL: "http://server.internal/mcp", PublicMCPURL: "https://server.example/mcp"},
 	}
 	tests := []struct {
 		name, query, wantReason string

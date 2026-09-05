@@ -7,7 +7,9 @@
       "title": "Test Instance",
       "owner": "team",
       "annotations": {
-        "blume-mcp.openai.example/v1alpha1": "{\"environment\": \"int\"}"
+		"blume-mcp.openai.example/v1alpha1": "{\"environment\": \"int\"}",
+		"blume-mcp.openai.example/mcp-url": "http://blume-agent.blume-mcp-int.svc.cluster.local/mcp",
+		"blume-mcp.openai.example/public-mcp-url": "https://agent.int.mcp.example.com/mcp"
       }
     },
     "spec": {

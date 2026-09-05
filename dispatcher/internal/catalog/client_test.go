@@ -25,7 +25,7 @@ func testClient(t *testing.T, body string) *Client {
 }
 
 func TestDiscoverGeneratedComponent(t *testing.T) {
-	body := `[{"apiVersion":"backstage.io/v1alpha1","kind":"Component","metadata":{"name":"blume-mcp-agent","title":"Agent","description":"Agent documentation","annotations":{"blume-mcp.openai.example/enabled":"true","blume-mcp.openai.example/environment":"int","blume-mcp.openai.example/llms-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/llms.txt","blume-mcp.openai.example/mcp-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/mcp","blume-mcp.openai.example/priority":"100","blume-mcp.openai.example/aliases":"agent,エージェント"}},"spec":{"type":"mcp-server","owner":"group:default/platform-team"}}]`
+	body := `[{"apiVersion":"backstage.io/v1alpha1","kind":"Component","metadata":{"name":"blume-mcp-agent","title":"Agent","description":"Agent documentation","annotations":{"blume-mcp.openai.example/enabled":"true","blume-mcp.openai.example/environment":"int","blume-mcp.openai.example/llms-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/llms.txt","blume-mcp.openai.example/mcp-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/mcp","blume-mcp.openai.example/public-mcp-url":"https://agent.int.mcp.example.com/mcp","blume-mcp.openai.example/priority":"100","blume-mcp.openai.example/aliases":"agent,エージェント"}},"spec":{"type":"mcp-server","owner":"group:default/platform-team"}}]`
 
 	instances, err := testClient(t, body).Discover(context.Background())
 	if err != nil {
@@ -44,10 +44,16 @@ func TestDiscoverGeneratedComponent(t *testing.T) {
 	if got.Description != "Agent documentation" {
 		t.Fatalf("Description = %q, want Agent documentation", got.Description)
 	}
+	if got.MCPURL != "http://blume-agent.blume-mcp-int.svc.cluster.local/mcp" {
+		t.Fatalf("internal MCP URL = %q", got.MCPURL)
+	}
+	if got.PublicMCPURL != "https://agent.int.mcp.example.com/mcp" {
+		t.Fatalf("public MCP URL = %q", got.PublicMCPURL)
+	}
 }
 
 func TestDiscoverFiltersInvalidComponents(t *testing.T) {
-	validURLs := `"blume-mcp.openai.example/llms-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/llms.txt","blume-mcp.openai.example/mcp-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/mcp"`
+	validURLs := `"blume-mcp.openai.example/llms-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/llms.txt","blume-mcp.openai.example/mcp-url":"http://blume-agent.blume-mcp-int.svc.cluster.local/mcp","blume-mcp.openai.example/public-mcp-url":"https://agent.int.mcp.example.com/mcp"`
 	tests := []struct{ name, component string }{
 		{"non-component", `{"kind":"API","metadata":{"name":"api"}}`},
 		{"annotations-missing", `{"kind":"Component","metadata":{"name":"missing"},"spec":{}}`},
@@ -67,6 +73,29 @@ func TestDiscoverFiltersInvalidComponents(t *testing.T) {
 			}
 			if len(instances) != 0 {
 				t.Fatalf("got %+v, want component filtered", instances)
+			}
+		})
+	}
+}
+
+func TestValidPublicMCPURL(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{name: "valid", raw: "https://public.example/mcp", want: true},
+		{name: "http scheme", raw: "http://public.example/mcp"},
+		{name: "user information", raw: "https://user:password@public.example/mcp"},
+		{name: "fragment", raw: "https://public.example/mcp#fragment"},
+		{name: "missing host", raw: "https:///mcp"},
+		{name: "wrong path", raw: "https://public.example/other"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := validPublicMCPURL(tt.raw); got != tt.want {
+				t.Fatalf("validPublicMCPURL(%q) = %t, want %t", tt.raw, got, tt.want)
 			}
 		})
 	}
