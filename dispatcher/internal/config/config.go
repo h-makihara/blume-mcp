@@ -19,6 +19,10 @@ type Config struct {
 	Timeout                time.Duration
 	MaxContentSize         int // in bytes
 	AllowedFetchHostSuffix string
+	HTTPAddr               string
+	RouterTopK             int
+	RouterMinScore         float64
+	RouterAmbiguityDelta   float64
 }
 
 // DefaultConfig returns a config with sensible defaults.
@@ -28,6 +32,10 @@ func DefaultConfig() Config {
 		LLMSRefreshInterval:    5 * time.Minute,
 		Timeout:                5 * time.Second,
 		MaxContentSize:         5 * 1024 * 1024, // 5 MiB
+		HTTPAddr:               ":8080",
+		RouterTopK:             3,
+		RouterMinScore:         0.20,
+		RouterAmbiguityDelta:   0.05,
 	}
 }
 
@@ -61,6 +69,31 @@ func LoadFromEnv() Config {
 	cfg.AllowedFetchHostSuffix = os.Getenv("ALLOWED_FETCH_HOST_SUFFIX")
 	cfg.Environment = os.Getenv("ENVIRONMENT")
 
+	if value, ok := os.LookupEnv("HTTP_ADDR"); ok {
+		cfg.HTTPAddr = value
+	}
+	if value, ok := os.LookupEnv("ROUTER_TOP_K"); ok {
+		if n, err := strconv.Atoi(value); err == nil {
+			cfg.RouterTopK = n
+		} else {
+			cfg.RouterTopK = 0
+		}
+	}
+	if value, ok := os.LookupEnv("ROUTER_MIN_SCORE"); ok {
+		if score, err := strconv.ParseFloat(value, 64); err == nil {
+			cfg.RouterMinScore = score
+		} else {
+			cfg.RouterMinScore = -1
+		}
+	}
+	if value, ok := os.LookupEnv("ROUTER_AMBIGUITY_DELTA"); ok {
+		if delta, err := strconv.ParseFloat(value, 64); err == nil {
+			cfg.RouterAmbiguityDelta = delta
+		} else {
+			cfg.RouterAmbiguityDelta = -1
+		}
+	}
+
 	return cfg
 }
 
@@ -78,6 +111,18 @@ func (c *Config) Validate() error {
 	}
 	if c.MaxContentSize <= 0 {
 		errs = append(errs, errors.New("MAX_CONTENT_SIZE must be positive"))
+	}
+	if c.HTTPAddr == "" {
+		errs = append(errs, errors.New("HTTP_ADDR must not be empty"))
+	}
+	if c.RouterTopK < 1 || c.RouterTopK > 10 {
+		errs = append(errs, errors.New("ROUTER_TOP_K must be between 1 and 10"))
+	}
+	if c.RouterMinScore < 0 {
+		errs = append(errs, errors.New("ROUTER_MIN_SCORE must be non-negative"))
+	}
+	if c.RouterAmbiguityDelta < 0 {
+		errs = append(errs, errors.New("ROUTER_AMBIGUITY_DELTA must be non-negative"))
 	}
 	if len(errs) > 0 {
 		return errors.Join(errs...)
