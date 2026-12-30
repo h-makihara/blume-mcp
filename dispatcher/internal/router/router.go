@@ -19,6 +19,7 @@ type Searcher interface {
 type Router struct {
 	searcher       Searcher
 	instances      []model.Instance
+	metadata       []model.Instance
 	minScore       float64
 	ambiguityDelta float64
 }
@@ -29,7 +30,18 @@ func New(searcher Searcher, instances []model.Instance, minScore, ambiguityDelta
 	for i := range cloned {
 		cloned[i].Aliases = append([]string(nil), cloned[i].Aliases...)
 	}
-	return &Router{searcher: searcher, instances: cloned, minScore: minScore, ambiguityDelta: ambiguityDelta}
+	metadata := append([]model.Instance(nil), cloned...)
+	for i := range metadata {
+		item := &metadata[i]
+		item.Name = normalize(item.Name)
+		item.Title = normalize(item.Title)
+		item.Description = normalize(item.Description)
+		item.Aliases = append([]string(nil), item.Aliases...)
+		for j := range item.Aliases {
+			item.Aliases[j] = normalize(item.Aliases[j])
+		}
+	}
+	return &Router{searcher: searcher, instances: cloned, metadata: metadata, minScore: minScore, ambiguityDelta: ambiguityDelta}
 }
 
 // Route returns the highest-scoring MCP candidates.
@@ -46,21 +58,19 @@ func (r *Router) Route(ctx context.Context, query string, topK int) ([]model.Can
 	if err != nil {
 		return nil, fmt.Errorf("search index: %w", err)
 	}
-	sectionScores := make(map[string][]float64)
+	sectionScores := make(map[string]topScores)
 	for _, match := range matches {
-		sectionScores[match.InstanceName] = append(sectionScores[match.InstanceName], match.Score)
+		scores := sectionScores[match.InstanceName]
+		scores.add(match.Score)
+		sectionScores[match.InstanceName] = scores
 	}
 
 	priorities := make(map[string]int, len(r.instances))
 	candidates := make([]model.Candidate, 0, len(r.instances))
-	for _, instance := range r.instances {
-		score, signals := metadataScore(query, instance)
-		if scores := sectionScores[instance.Name]; len(scores) > 0 {
-			sort.Slice(scores, func(i, j int) bool { return scores[i] > scores[j] })
-			if len(scores) > 3 {
-				scores = scores[:3]
-			}
-			for _, sectionScore := range scores {
+	for i, instance := range r.instances {
+		score, signals := metadataScore(query, r.metadata[i])
+		if scores := sectionScores[instance.Name]; scores.count > 0 {
+			for _, sectionScore := range scores.values[:scores.count] {
 				score += sectionScore
 			}
 			signals = append(signals, "llms sections")
@@ -97,6 +107,25 @@ func (r *Router) Route(ctx context.Context, query string, topK int) ([]model.Can
 	return candidates, nil
 }
 
+type topScores struct {
+	values [3]float64
+	count  int
+}
+
+func (s *topScores) add(score float64) {
+	pos := 0
+	for pos < s.count && score <= s.values[pos] {
+		pos++
+	}
+	if pos == len(s.values) {
+		return
+	}
+	if s.count < len(s.values) {
+		s.count++
+	}
+	copy(s.values[pos+1:s.count], s.values[pos:s.count-1])
+	s.values[pos] = score
+}
 func normalize(value string) string {
 	return strings.Join(strings.Fields(strings.ToLower(norm.NFKC.String(value))), " ")
 }
@@ -130,7 +159,6 @@ func metadataScore(query string, instance model.Instance) (float64, []string) {
 }
 
 func fieldScore(query, value string, exact, partial float64) float64 {
-	value = normalize(value)
 	if value == "" {
 		return 0
 	}

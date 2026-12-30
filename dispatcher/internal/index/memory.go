@@ -19,7 +19,17 @@ type section struct {
 // MemoryIndex stores an immutable section snapshot in memory.
 type MemoryIndex struct {
 	mu       sync.RWMutex
+	snapshot *sectionSnapshot
+}
+
+type posting struct {
+	index int
+	tf    float64
+}
+type sectionSnapshot struct {
 	sections []section
+	weights  []float64
+	postings map[string][]posting
 }
 
 // NewMemoryIndex returns an empty index.
@@ -36,8 +46,34 @@ func (m *MemoryIndex) Replace(ctx context.Context, generation string, docs []mod
 		sections = append(sections, parseSections(doc)...)
 	}
 
+	snapshot := &sectionSnapshot{sections: sections, weights: make([]float64, len(sections)), postings: make(map[string][]posting)}
+	total := 0
+	for i, candidate := range sections {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		words := strings.Fields(strings.ToLower(candidate.title + " " + candidate.text))
+		snapshot.weights[i] = float64(len(words))
+		total += len(words)
+		frequencies := make(map[string]int)
+		for _, term := range words {
+			frequencies[term]++
+		}
+		for term, count := range frequencies {
+			snapshot.postings[term] = append(snapshot.postings[term], posting{i, float64(count)})
+		}
+	}
+	if total > 0 {
+		average := float64(total) / float64(len(sections))
+		for i, length := range snapshot.weights {
+			snapshot.weights[i] = 1.2 * (0.25 + 0.75*length/average)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
-	m.sections = sections
+	m.snapshot = snapshot
 	m.mu.Unlock()
 	return nil
 }
@@ -53,64 +89,48 @@ func (m *MemoryIndex) Search(ctx context.Context, query string, limit int) ([]mo
 	}
 
 	m.mu.RLock()
-	sections := m.sections
+	snapshot := m.snapshot
 	m.mu.RUnlock()
-	if len(sections) == 0 {
+	if snapshot == nil || len(snapshot.sections) == 0 {
 		return nil, nil
 	}
 
-	queryTerms := make(map[string]struct{}, len(queryTokens))
-	for _, token := range queryTokens {
-		queryTerms[token] = struct{}{}
-	}
-
-	termFreqs := make([]map[string]int, len(sections))
-	lengths := make([]int, len(sections))
-	totalLength := 0
-	for i, candidate := range sections {
-		words := strings.Fields(strings.ToLower(candidate.title + " " + candidate.text))
-		lengths[i] = len(words)
-		totalLength += len(words)
-		termFreqs[i] = make(map[string]int, len(words))
-		for _, word := range words {
-			termFreqs[i][word]++
+	sort.Strings(queryTokens)
+	var scores []float64
+	n := float64(len(snapshot.sections))
+	for i, term := range queryTokens {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if i > 0 && queryTokens[i-1] == term {
+			continue
+		}
+		postings := snapshot.postings[term]
+		if len(postings) == 0 {
+			continue
+		}
+		if scores == nil {
+			scores = make([]float64, len(snapshot.sections))
+		}
+		df := float64(len(postings))
+		idf := math.Log(1 + (n-df+0.5)/(df+0.5))
+		for _, p := range postings {
+			scores[p.index] += idf * p.tf * 2.2 / (p.tf + snapshot.weights[p.index])
 		}
 	}
-	if totalLength == 0 {
+	if scores == nil {
 		return nil, nil
 	}
-
-	df := make(map[string]int, len(queryTerms))
-	for _, frequencies := range termFreqs {
-		for term := range queryTerms {
-			if frequencies[term] > 0 {
-				df[term]++
-			}
-		}
-	}
-
-	n := float64(len(sections))
-	averageLength := float64(totalLength) / n
-	matches := make([]model.Match, 0, len(sections))
-	for i, candidate := range sections {
-		score := 0.0
-		for term := range queryTerms {
-			tf := float64(termFreqs[i][term])
-			if tf == 0 {
-				continue
-			}
-			idf := math.Log(1 + (n-float64(df[term])+0.5)/(float64(df[term])+0.5))
-			score += idf * tf * 2.2 / (tf + 1.2*(0.25+0.75*float64(lengths[i])/averageLength))
-		}
+	matches := make([]model.Match, 0, len(snapshot.sections))
+	for i, score := range scores {
 		if score == 0 {
 			continue
 		}
-		matches = append(matches, model.Match{
-			InstanceName: candidate.instanceName,
-			SectionTitle: candidate.title,
-			SectionText:  candidate.text,
-			Score:        score,
-		})
+		candidate := snapshot.sections[i]
+		matches = append(matches, model.Match{InstanceName: candidate.instanceName, SectionTitle: candidate.title, SectionText: candidate.text, Score: score})
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	sort.Slice(matches, func(i, j int) bool {
 		if matches[i].Score != matches[j].Score {
