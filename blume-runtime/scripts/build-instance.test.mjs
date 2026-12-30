@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile, symlink, rename } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -84,4 +84,11 @@ test("rejects symlinked documentation", async (t) => {
  const root = await createRepository(t);
  await symlink("index.md",path.join(root,"docs","agent","linked.md"));
  assert.throws(() => resolveBuildInput(validEnvironment,root), /ordinary files/);
+});
+
+test("rejects a redirected docs root", async (t) => {
+ const root=await createRepository(t);
+ await rename(path.join(root,"docs"),path.join(root,"outside"));
+ await symlink("outside",path.join(root,"docs"));
+ assert.throws(()=>resolveBuildInput(validEnvironment,root),/docs root/);
 });

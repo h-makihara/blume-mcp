@@ -43,6 +43,8 @@ export function planBuilds(root, instances, previous = {}, { instance = "", tag 
     if (name === "dispatcher" || name === "sample-catalog" || name === "index") throw new Error(`Reserved local instance name: ${name}`);
     const site = `https://${name}.int.blume.localhost`;
     const build = () => {
+      const docsRoot = lstatSync(path.join(root,"docs"));
+      if (!docsRoot.isDirectory() || docsRoot.isSymbolicLink()) throw new Error("docs root must be an ordinary directory");
       const imageTag = tag || fingerprint(root, ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "blume-runtime", `docs/${name}`], {site, title: item.Title, description: item.Description});
       return {name, image: `blume-mcp-local/${name}:${imageTag}`, title: item.Title, description: item.Description, site};
     };

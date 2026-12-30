@@ -626,3 +626,16 @@ func TestWriteOutputPreservesBackupIfRollbackFails(t *testing.T) {
 		t.Fatal("backup content lost")
 	}
 }
+
+func TestDiscoverRejectsSymlinkedDocsRoot(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "outside"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "outside"), filepath.Join(root, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Discover(filepath.Join(root, "docs")); err == nil {
+		t.Fatal("symlink root accepted")
+	}
+}

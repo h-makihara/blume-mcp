@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, renameSync, symlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -52,4 +52,11 @@ test("targeted build uses only selected input and previous image pins", (t) => {
  assert.equal(next.builds.length,1);
  assert.equal(next.values.documentation.instances[1].image,old.values.documentation.instances[1].image);
  assert.equal(next.values.dispatcher.image,old.values.dispatcher.image);
+});
+
+test("rejects a symlinked docs root", (t) => {
+ const {root,instances}=fixture(t);
+ renameSync(path.join(root,"docs"),path.join(root,"outside"));
+ symlinkSync("outside",path.join(root,"docs"));
+ assert.throws(()=>planBuilds(root,instances),/docs root/);
 });

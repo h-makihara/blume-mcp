@@ -21,7 +21,9 @@ export function resolveBuildInput(environment, repoRoot) {
 
   if (url.username || url.password || siteUrl.includes("?") || siteUrl.includes("#")) throw new Error("SITE_URL cannot contain credentials, a query, or a fragment");
 
-  const docsRoot = realpathSync(path.join(repoRoot, "docs"));
+  const docsPath = path.join(realpathSync(repoRoot), "docs");
+  if (!lstatSync(docsPath).isDirectory() || lstatSync(docsPath).isSymbolicLink()) throw new Error("docs root must be an ordinary directory");
+  const docsRoot = realpathSync(docsPath);
   const candidate = path.join(docsRoot, instance);
   let docsDir;
   try {

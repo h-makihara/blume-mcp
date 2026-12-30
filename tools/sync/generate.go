@@ -108,6 +108,13 @@ func ValidateMCPConfig(dirName string, cfg *MCPConfig) []string {
 // Decode errors and validation errors are returned immediately as error.
 // Only hidden directories (starting with ".") and underscore-prefixed directories are silently skipped.
 func Discover(docsDir string) ([]InstanceData, []string, error) {
+	info, err := os.Lstat(docsDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("stat docs dir: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, nil, fmt.Errorf("docs root must be an ordinary directory")
+	}
 	entries, err := os.ReadDir(docsDir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read docs dir: %w", err)
