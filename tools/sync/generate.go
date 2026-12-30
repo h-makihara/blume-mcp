@@ -27,7 +27,7 @@ func ValidateMCPConfig(dirName string, cfg *MCPConfig) []string {
 	if cfg.Metadata.Name != dirName {
 		return []string{fmt.Sprintf("docs/%s/mcp.yaml: metadata.name must match directory name: got %q, want %q", dirName, cfg.Metadata.Name, dirName)}
 	}
-	if dirName == "dispatcher" || dirName == "sample-catalog" {
+	if dirName == "dispatcher" || dirName == "sample-catalog" || dirName == "index" {
 		return []string{fmt.Sprintf("docs/%s: name is reserved for platform components", dirName)}
 	}
 
@@ -268,7 +268,7 @@ func GenerateCatalogEntry(env, baseDomain string, inst InstanceData) ([]byte, er
 			Name:        fmt.Sprintf("blume-mcp-%s", inst.Name),
 			Title:       inst.Title,
 			Description: inst.Description,
-			Tags:        append(inst.Tags, "mcp", "blume"),
+			Tags:        append(append([]string(nil), inst.Tags...), "mcp", "blume"),
 			Annotations: map[string]string{
 				"blume-mcp.openai.example/enabled":     "true",
 				"blume-mcp.openai.example/environment": env,
@@ -332,6 +332,31 @@ func GenerateCatalogIndex(env string, instances []InstanceData) ([]byte, error) 
 	return data, nil
 }
 
+// GenerateCatalogFiles creates the same file set for check and write.
+func GenerateCatalogFiles(env, baseDomain string, instances []InstanceData) (map[string][]byte, error) {
+	files := make(map[string][]byte, len(instances)+1)
+	for _, inst := range instances {
+		if !DNSLabelValidation(inst.Name) || inst.Name == "index" || inst.Name == "dispatcher" || inst.Name == "sample-catalog" {
+			return nil, fmt.Errorf("invalid or reserved instance name %q", inst.Name)
+		}
+		name := inst.Name + ".yaml"
+		if _, exists := files[name]; exists {
+			return nil, fmt.Errorf("duplicate catalog filename %q", name)
+		}
+		data, err := GenerateCatalogEntry(env, baseDomain, inst)
+		if err != nil {
+			return nil, err
+		}
+		files[name] = data
+	}
+	index, err := GenerateCatalogIndex(env, instances)
+	if err != nil {
+		return nil, err
+	}
+	files["index.yaml"] = index
+	return files, nil
+}
+
 // WriteOutput replaces deploy values and catalog entries as one operation.
 // It only touches the specified environment's files, preserving others.
 // If deploy replacement fails after catalog replacement, the old catalog is
@@ -390,7 +415,6 @@ func WriteOutput(deployRoot, catalogRoot, env string, deployData []byte, catalog
 		if err := os.Rename(targetCatDir, backupCatDir); err != nil {
 			return fmt.Errorf("backup catalog: %w", err)
 		}
-		defer os.RemoveAll(backupCatDir)
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("stat catalog: %w", err)
 	}
@@ -403,7 +427,7 @@ func WriteOutput(deployRoot, catalogRoot, env string, deployData []byte, catalog
 	if err := os.Rename(tempCatDir, targetCatDir); err != nil {
 		if backupCatDir != "" {
 			if rollbackErr := os.Rename(backupCatDir, targetCatDir); rollbackErr != nil {
-				return fmt.Errorf("rename catalog: %v; restore catalog: %w", err, rollbackErr)
+				return fmt.Errorf("rename catalog: %v; restore catalog (backup %s): %w", err, backupCatDir, rollbackErr)
 			}
 		}
 		return fmt.Errorf("rename catalog: %w", err)
@@ -417,12 +441,17 @@ func WriteOutput(deployRoot, catalogRoot, env string, deployData []byte, catalog
 		}
 		if backupCatDir != "" {
 			if rollbackErr := os.Rename(backupCatDir, targetCatDir); rollbackErr != nil {
-				return fmt.Errorf("rename deploy: %v; restore catalog: %w", err, rollbackErr)
+				return fmt.Errorf("rename deploy: %v; restore catalog (backup %s): %w", err, backupCatDir, rollbackErr)
 			}
 		}
 		return fmt.Errorf("rename deploy: %w", err)
 	}
 
+	if backupCatDir != "" {
+		if err := os.RemoveAll(backupCatDir); err != nil {
+			return fmt.Errorf("output replaced; backup cleanup: %w", err)
+		}
+	}
 	return nil
 }
 

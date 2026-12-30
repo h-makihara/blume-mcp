@@ -110,22 +110,11 @@ func run(cfg *Config) error {
 		return err
 	}
 
+	generatedCatalogs, err := GenerateCatalogFiles(cfg.Env, cfg.BaseDomain, instances)
+	if err != nil {
+		return err
+	}
 	if cfg.Check {
-		// Check catalog drift
-		generatedCatalogs := make(map[string][]byte)
-		for _, inst := range instances {
-			data, err := GenerateCatalogEntry(cfg.Env, cfg.BaseDomain, inst)
-			if err != nil {
-				return fmt.Errorf("generate catalog entry for %s: %w", inst.Name, err)
-			}
-			generatedCatalogs[inst.Name+".yaml"] = data
-		}
-		idxData, err := GenerateCatalogIndex(cfg.Env, instances)
-		if err != nil {
-			return fmt.Errorf("generate catalog index: %w", err)
-		}
-		generatedCatalogs["index.yaml"] = idxData
-
 		existing, err := ReadExistingCatalogFiles(catalogDir, cfg.Env)
 		if err != nil {
 			return fmt.Errorf("read existing catalog files: %w", err)
@@ -155,23 +144,6 @@ func run(cfg *Config) error {
 		fmt.Fprintln(os.Stdout, "checked "+fmt.Sprintf("%d instances, no drift", len(instances)))
 		return nil
 	}
-
-	// Generate catalog entries
-	generatedCatalogs := make(map[string][]byte)
-	for _, inst := range instances {
-		data, err := GenerateCatalogEntry(cfg.Env, cfg.BaseDomain, inst)
-		if err != nil {
-			return fmt.Errorf("generate catalog entry for %s: %w", inst.Name, err)
-		}
-		generatedCatalogs[inst.Name+".yaml"] = data
-	}
-
-	// Generate catalog index
-	idxData, err := GenerateCatalogIndex(cfg.Env, instances)
-	if err != nil {
-		return fmt.Errorf("generate catalog index: %w", err)
-	}
-	generatedCatalogs["index.yaml"] = idxData
 
 	// Atomic write
 	if err := WriteOutput(deployDir, catalogDir, cfg.Env, deployData, generatedCatalogs); err != nil {

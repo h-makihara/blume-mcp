@@ -485,12 +485,41 @@ func parseHelmResources(t *testing.T, output []byte) map[string]map[string]inter
 
 func TestLocalHelmImageUpdateDoesNotRestartNeighbours(t *testing.T) {
 	// The sole dependency is the repository's local chart; no registry is used.
-	if output, err := exec.Command("helm", "dependency", "build", "../../deploy/local/chart", "--skip-refresh").CombinedOutput(); err != nil {
+	staged := t.TempDir()
+	for _, relative := range []string{"chart", "local/chart"} {
+		source := filepath.Join("../../deploy", relative)
+		err := filepath.WalkDir(source, func(file string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() && entry.Name() == "charts" {
+				return filepath.SkipDir
+			}
+			rel, err := filepath.Rel(source, file)
+			if err != nil {
+				return err
+			}
+			target := filepath.Join(staged, relative, rel)
+			if entry.IsDir() {
+				return os.MkdirAll(target, 0755)
+			}
+			content, err := os.ReadFile(file)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(target, content, 0644)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	chart := filepath.Join(staged, "local/chart")
+	if output, err := exec.Command("helm", "dependency", "build", chart, "--skip-refresh").CombinedOutput(); err != nil {
 		t.Fatalf("prepare local chart: %v\n%s", err, output)
 	}
 	render := func(extra ...string) map[string]map[string]interface{} {
 		t.Helper()
-		args := append([]string{"template", "blume-mcp", "../../deploy/local/chart", "-f", "../../deploy/local/chart/values.yaml", "--namespace", "blume-mcp-int"}, extra...)
+		args := append([]string{"template", "blume-mcp", chart, "-f", filepath.Join(chart, "values.yaml"), "--namespace", "blume-mcp-int"}, extra...)
 		output, err := exec.Command("helm", args...).CombinedOutput()
 		if err != nil {
 			t.Fatalf("render local chart: %v\n%s", err, output)
@@ -547,5 +576,23 @@ func assertNestedValue(t *testing.T, root map[string]interface{}, want string, p
 	}
 	if value != want {
 		t.Errorf("%s = %v, want %s", strings.Join(path, "."), value, want)
+	}
+}
+
+func TestCatalogGenerationRejectsCollisionsAndPreservesTags(t *testing.T) {
+	tags := make([]string, 1, 3)
+	tags[0] = "original"
+	inst := InstanceData{Name: "agent", Tags: tags}
+	if _, err := GenerateCatalogFiles("int", "example.com", []InstanceData{inst, inst}); err == nil {
+		t.Fatal("duplicate accepted")
+	}
+	if _, err := GenerateCatalogFiles("int", "example.com", []InstanceData{{Name: "index"}}); err == nil {
+		t.Fatal("reserved index accepted")
+	}
+	if _, err := GenerateCatalogFiles("int", "example.com", []InstanceData{inst}); err != nil {
+		t.Fatal(err)
+	}
+	if tags[:3][1] != "" {
+		t.Fatal("source tag backing array was mutated")
 	}
 }

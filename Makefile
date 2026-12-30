@@ -2,7 +2,7 @@ ENV ?= int
 TAG ?=
 INSTANCE ?=
 
-.PHONY: sync render render-all lint test deploy helm-test render-local deploy-local smoke-local integration-test
+.PHONY: sync render render-all lint test deploy helm-test render-local deploy-local smoke-local integration-test go-test
 
 # Docker Desktop-only int demo. CI deployment remains a separate entry point.
 deploy-local:
@@ -58,7 +58,7 @@ go-test:
 lint:
 	@test -z "$$(gofmt -l ./tools/)" || (gofmt -d ./tools/; exit 1)
 	@go vet ./tools/...
-	@cd dispatcher && go vet ./...
+	@cd dispatcher && test -z "$$(gofmt -l ./)" && go vet ./...
 
 # deploy: CI-only target. Requires CI=1 to prevent accidental local cluster changes.
 # Sync, test, and render are executed sequentially to prevent race conditions.
