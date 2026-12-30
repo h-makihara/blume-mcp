@@ -169,3 +169,40 @@ func TestDuplicateEnabledNamesRejected(t *testing.T) {
 		t.Fatal("duplicate instance accepted")
 	}
 }
+
+func TestCatalogRedirectDoesNotForwardBearerToAnotherOrigin(t *testing.T) {
+	c := NewClient(config.Config{BackstageBaseURL: "http://catalog.example.invalid", CatalogToken: "synthetic-token", Timeout: time.Second}, nil)
+	requests := 0
+	c.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests++
+		if req.URL.Host != "catalog.example.invalid" {
+			t.Error("cross-origin redirect issued")
+			return &http.Response{Request: req, StatusCode: 200, Body: io.NopCloser(strings.NewReader("[]"))}, nil
+		}
+		return &http.Response{Request: req, StatusCode: 302, Header: http.Header{"Location": {"http://child.catalog.example.invalid/api/catalog/entities"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	if _, err := c.Discover(context.Background()); err == nil {
+		t.Fatal("cross-origin redirect accepted")
+	}
+	if requests != 1 {
+		t.Fatalf("unexpected requests: %d", requests)
+	}
+}
+
+func TestCatalogSameOriginRedirect(t *testing.T) {
+	c := NewClient(config.Config{BackstageBaseURL: "http://catalog.example.invalid", CatalogToken: "synthetic-token", Timeout: time.Second}, nil)
+	requests := 0
+	c.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests++
+		if req.Header.Get("Authorization") != "Bearer synthetic-token" {
+			t.Error("same-origin credential lost")
+		}
+		if requests == 1 {
+			return &http.Response{Request: req, StatusCode: 302, Header: http.Header{"Location": {"/redirected"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+		return &http.Response{Request: req, StatusCode: 200, Body: io.NopCloser(strings.NewReader("[]"))}, nil
+	})
+	if _, err := c.Discover(context.Background()); err != nil || requests != 2 {
+		t.Fatalf("same-origin redirect: %v, %d", err, requests)
+	}
+}

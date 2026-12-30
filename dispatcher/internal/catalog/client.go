@@ -7,6 +7,7 @@ import (
 	"io"
 	"math/rand"
 	"net/http"
+	"strings"
 	"time"
 
 	"blume-mcp/dispatcher/internal/config"
@@ -27,6 +28,17 @@ func NewClient(cfg config.Config, allowList []string) *Client {
 	return &Client{
 		httpClient: &http.Client{
 			Timeout: cfg.Timeout,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) == 0 || len(via) >= 10 || req.URL.User != nil {
+					return http.ErrUseLastResponse
+				}
+				start := via[0].URL
+				if req.URL.Scheme != start.Scheme || !strings.EqualFold(req.URL.Host, start.Host) {
+					// Never send a catalog credential to a different origin.
+					return http.ErrUseLastResponse
+				}
+				return nil
+			},
 		},
 		baseURL:   cfg.BackstageBaseURL,
 		token:     cfg.CatalogToken,
