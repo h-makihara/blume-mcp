@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -594,5 +595,34 @@ func TestCatalogGenerationRejectsCollisionsAndPreservesTags(t *testing.T) {
 	}
 	if tags[:3][1] != "" {
 		t.Fatal("source tag backing array was mutated")
+	}
+}
+
+func TestWriteOutputPreservesBackupIfRollbackFails(t *testing.T) {
+	deploy, catalog := t.TempDir(), t.TempDir()
+	old := filepath.Join(catalog, "generated", "int")
+	if err := os.MkdirAll(old, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "index.yaml"), []byte("old"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	rename := func(from, to string) error {
+		if to == filepath.Join(deploy, "generated", "int.yaml") || strings.Contains(from, ".sync-cat-backup-") {
+			return fmt.Errorf("injected rename failure")
+		}
+		return os.Rename(from, to)
+	}
+	err := writeOutput(deploy, catalog, "int", []byte("deploy"), map[string][]byte{"index.yaml": []byte("new")}, rename)
+	if err == nil || !strings.Contains(err.Error(), "restore catalog") {
+		t.Fatalf("unexpected: %v", err)
+	}
+	backups, err := filepath.Glob(filepath.Join(catalog, "generated", ".sync-cat-backup-*"))
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("backup lost: %v, %v", backups, err)
+	}
+	bytes, err := os.ReadFile(filepath.Join(backups[0], "index.yaml"))
+	if err != nil || string(bytes) != "old" {
+		t.Fatal("backup content lost")
 	}
 }

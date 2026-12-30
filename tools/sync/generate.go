@@ -363,6 +363,10 @@ func GenerateCatalogFiles(env, baseDomain string, instances []InstanceData) (map
 // restored before the error is returned.
 // Note: Concurrent sync for the same environment is not supported without external locking.
 func WriteOutput(deployRoot, catalogRoot, env string, deployData []byte, catalogEntries map[string][]byte) error {
+	return writeOutput(deployRoot, catalogRoot, env, deployData, catalogEntries, os.Rename)
+}
+
+func writeOutput(deployRoot, catalogRoot, env string, deployData []byte, catalogEntries map[string][]byte, rename func(string, string) error) error {
 	deployParent := filepath.Join(deployRoot, "generated")
 	if err := os.MkdirAll(deployParent, 0755); err != nil {
 		return fmt.Errorf("mkdir deploy parent: %w", err)
@@ -412,7 +416,7 @@ func WriteOutput(deployRoot, catalogRoot, env string, deployData []byte, catalog
 		if err := os.Remove(backupCatDir); err != nil {
 			return fmt.Errorf("prepare catalog backup path: %w", err)
 		}
-		if err := os.Rename(targetCatDir, backupCatDir); err != nil {
+		if err := rename(targetCatDir, backupCatDir); err != nil {
 			return fmt.Errorf("backup catalog: %w", err)
 		}
 	} else if !os.IsNotExist(err) {
@@ -424,9 +428,9 @@ func WriteOutput(deployRoot, catalogRoot, env string, deployData []byte, catalog
 	// to prevent race conditions between parallel sync runs for the same environment.
 	// If both catalog and deploy rename succeed but one fails after, the other is rolled back.
 	// Atomic rename catalog
-	if err := os.Rename(tempCatDir, targetCatDir); err != nil {
+	if err := rename(tempCatDir, targetCatDir); err != nil {
 		if backupCatDir != "" {
-			if rollbackErr := os.Rename(backupCatDir, targetCatDir); rollbackErr != nil {
+			if rollbackErr := rename(backupCatDir, targetCatDir); rollbackErr != nil {
 				return fmt.Errorf("rename catalog: %v; restore catalog (backup %s): %w", err, backupCatDir, rollbackErr)
 			}
 		}
@@ -435,12 +439,12 @@ func WriteOutput(deployRoot, catalogRoot, env string, deployData []byte, catalog
 
 	// Atomic rename deploy
 	targetDeployFile := filepath.Join(deployParent, env+".yaml")
-	if err := os.Rename(tempDeployFile.Name(), targetDeployFile); err != nil {
+	if err := rename(tempDeployFile.Name(), targetDeployFile); err != nil {
 		if rollbackErr := os.RemoveAll(targetCatDir); rollbackErr != nil {
 			return fmt.Errorf("rename deploy: %v; remove new catalog during rollback: %w", err, rollbackErr)
 		}
 		if backupCatDir != "" {
-			if rollbackErr := os.Rename(backupCatDir, targetCatDir); rollbackErr != nil {
+			if rollbackErr := rename(backupCatDir, targetCatDir); rollbackErr != nil {
 				return fmt.Errorf("rename deploy: %v; restore catalog (backup %s): %w", err, backupCatDir, rollbackErr)
 			}
 		}

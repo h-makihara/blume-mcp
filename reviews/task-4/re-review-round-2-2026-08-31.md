@@ -97,4 +97,3 @@ go vet ./...
 gofmt -l .
   PASS（出力なし）
 ```
-
