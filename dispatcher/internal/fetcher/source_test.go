@@ -50,3 +50,47 @@ func TestCancellationDoesNotPublish(t *testing.T) {
 		t.Fatalf("cancelled refresh: err=%v requests=%d generation=%d", err, requests, store.Get().Generation)
 	}
 }
+
+func TestRedirectValidatorScope(t *testing.T) {
+	store := model.NewSnapshotStore()
+	phase := 0
+	f := newTestFetcher(config.DefaultConfig(), []string{"example.com"}, store, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		response := func(code int, body string, header http.Header) *http.Response {
+			return &http.Response{Request: req, StatusCode: code, Body: io.NopCloser(strings.NewReader(body)), Header: header}
+		}
+		if req.URL.Host == "entry.example.com" && phase < 2 {
+			if req.Header.Get("If-None-Match") != "" {
+				t.Error("redirect response validator reused on entry")
+			}
+			host := "a"
+			if phase == 1 {
+				host = "b"
+			}
+			return response(http.StatusFound, "", http.Header{"Location": {"http://" + host + ".example.com/llms.txt"}}), nil
+		}
+		if req.URL.Host != "entry.example.com" {
+			if req.Header.Get("If-None-Match") != "" || req.Header.Get("If-Modified-Since") != "" {
+				return response(304, "", nil), nil
+			}
+			return response(200, req.URL.Host, http.Header{"Content-Type": {"text/plain"}, "Etag": {"same-version"}, "Last-Modified": {"old-date"}}), nil
+		}
+		if phase == 3 {
+			if req.Header.Get("If-None-Match") != "direct" {
+				t.Error("direct validator missing")
+			}
+			return response(304, "", nil), nil
+		}
+		if req.Header.Get("If-None-Match") != "" {
+			t.Error("foreign validator applied to direct resource")
+		}
+		return response(200, "direct", http.Header{"Content-Type": {"text/plain"}, "Etag": {"direct"}}), nil
+	}))
+	instances := []model.Instance{{Name: "same", LLMSURL: "http://entry.example.com/llms.txt"}}
+	for i, want := range []string{"a.example.com", "b.example.com", "direct", "direct"} {
+		phase = i
+		snapshot, err := f.FetchMultiple(context.Background(), instances)
+		if err != nil || snapshot.IsStale || len(snapshot.Documents) != 1 || string(snapshot.Documents[0].Content) != want {
+			t.Fatalf("phase %d: want %s, got %+v, %v", i, want, snapshot, err)
+		}
+	}
+}

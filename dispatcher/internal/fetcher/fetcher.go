@@ -28,8 +28,17 @@ func NewFetcher(cfg config.Config, allowList []string, snapshot *model.SnapshotS
 	return &Fetcher{
 		httpClient: &http.Client{
 			Timeout: cfg.Timeout,
-			CheckRedirect: func(req *http.Request, _ []*http.Request) error {
-				return validateRedirect(req, allowList)
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 10 {
+					return fmt.Errorf("redirect limit exceeded")
+				}
+				if err := validateRedirect(req, allowList); err != nil {
+					return err
+				}
+				// Validators identify the requested resource, not another redirect target.
+				req.Header.Del("If-None-Match")
+				req.Header.Del("If-Modified-Since")
+				return nil
 			},
 		},
 		cfg:       cfg,
@@ -103,7 +112,17 @@ func (f *Fetcher) doFetch(ctx context.Context, targetURL, instName, prevETag, pr
 			continue
 		}
 
-		return f.readDocument(resp, instName)
+		redirected := resp.Request != nil && resp.Request.URL.String() != targetURL
+		if resp.StatusCode == http.StatusNotModified && (redirected || (prevETag == "" && prevLastModified == "") || (resp.Request != nil && resp.Request.Header.Get("If-None-Match") == "" && resp.Request.Header.Get("If-Modified-Since") == "")) {
+			resp.Body.Close()
+			return model.Document{}, fmt.Errorf("unsolicited not modified response")
+		}
+		doc, err := f.readDocument(resp, instName)
+		if redirected {
+			// Do not cache validators obtained from a different URL for the entry.
+			doc.ETag, doc.LastModified = "", ""
+		}
+		return doc, err
 	}
 
 	return model.Document{}, lastErr
