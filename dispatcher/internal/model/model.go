@@ -24,6 +24,7 @@ type Instance struct {
 // Document represents a fetched llms.txt content with versioning.
 type Document struct {
 	InstanceName string
+	SourceURL    string
 	Content      []byte
 	ETag         string
 	LastModified string

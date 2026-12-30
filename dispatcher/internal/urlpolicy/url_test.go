@@ -96,3 +96,11 @@ func TestValidEndpointLeadingDotNormalization(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyURLDelimitersRejected(t *testing.T) {
+	for _, url := range []string{"http://example.com:/llms.txt", "http://example.com/llms.txt?", "http://example.com/llms.txt#"} {
+		if ValidEndpoint(url, "/llms.txt", []string{"example.com"}) {
+			t.Fatalf("accepted %q", url)
+		}
+	}
+}

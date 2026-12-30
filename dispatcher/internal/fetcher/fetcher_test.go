@@ -262,8 +262,8 @@ func TestFetcherFetchMultiplePartialFailureWithPreviousDocs(t *testing.T) {
 	allowList := []string{"example.com"}
 	store := model.NewSnapshotStore()
 
-	prevDoc1 := model.Document{InstanceName: "ok", Content: []byte("prev-ok"), ETag: "\"prev-ok-etag\""}
-	prevDoc2 := model.Document{InstanceName: "fail", Content: []byte("prev-fail"), ETag: "\"prev-fail-etag\""}
+	prevDoc1 := model.Document{InstanceName: "ok", SourceURL: "http://ok.example.com/llms.txt", Content: []byte("prev-ok"), ETag: "\"prev-ok-etag\""}
+	prevDoc2 := model.Document{InstanceName: "fail", SourceURL: "http://fail.example.com/llms.txt", Content: []byte("prev-fail"), ETag: "\"prev-fail-etag\""}
 	store.Set(&model.Snapshot{Generation: 1, Documents: []model.Document{prevDoc1, prevDoc2}})
 
 	f := newTestFetcher(cfg, allowList, store, roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -325,7 +325,7 @@ func TestFetcherFetchMultiple304DoesNotFail(t *testing.T) {
 	}))
 
 	inst := model.Instance{Name: "test", LLMSURL: "http://example.com/llms.txt"}
-	prevDoc := model.Document{InstanceName: "test", Content: []byte("old"), ETag: "\"old-etag\""}
+	prevDoc := model.Document{InstanceName: "test", SourceURL: "http://example.com/llms.txt", Content: []byte("old"), ETag: "\"old-etag\""}
 
 	// Simulate previous snapshot
 	store.Set(&model.Snapshot{Generation: 1, Documents: []model.Document{prevDoc}})

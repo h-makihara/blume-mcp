@@ -43,6 +43,7 @@ func (c *Client) Discover(ctx context.Context) ([]model.Instance, error) {
 	}
 
 	var instances []model.Instance
+	seen := make(map[string]bool)
 	for _, comp := range components {
 		if comp.Kind != "Component" || getString(comp.Spec, "type") != "mcp-server" {
 			continue
@@ -60,6 +61,10 @@ func (c *Client) Discover(ctx context.Context) ([]model.Instance, error) {
 		if err != nil {
 			continue
 		}
+		if seen[instance.Name] {
+			return nil, fmt.Errorf("duplicate catalog instance name")
+		}
+		seen[instance.Name] = true
 		instances = append(instances, instance)
 	}
 	return instances, nil
@@ -110,17 +115,23 @@ func (c *Client) fetchComponents(ctx context.Context) ([]Component, error) {
 			return nil, fmt.Errorf("catalog API error: status %d", resp.StatusCode)
 		}
 
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 10*1024*1024))
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 10*1024*1024+1))
 		resp.Body.Close()
 		if err != nil {
 			return nil, fmt.Errorf("read catalog response: %w", err)
 		}
 
+		if len(body) > 10*1024*1024 {
+			return nil, fmt.Errorf("catalog exceeds response limit")
+		}
 		var items []Component
 		if err := json.Unmarshal(body, &items); err != nil {
 			return nil, fmt.Errorf("parse catalog: %w", err)
 		}
 
+		if items == nil {
+			return nil, fmt.Errorf("catalog must be a JSON array")
+		}
 		return items, nil
 	}
 

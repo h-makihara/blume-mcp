@@ -131,6 +131,13 @@ func (r *Runtime) refreshDocuments(ctx context.Context) error {
 		return ErrNotReady
 	}
 	generation := snapshot.LastFetchedAt.UTC().Format(time.RFC3339) + "/" + strconv.FormatInt(snapshot.Generation, 10)
+	if current := r.current.Load(); current.ready && current.generation == generation {
+		// A stale fetch snapshot belongs to its original endpoint metadata.
+		if snapshot.IsStale {
+			r.markStale()
+		}
+		return nil
+	}
 	// Never replace the index that readers of an older generation still use.
 	nextIndex := index.NewMemoryIndex()
 	if err := nextIndex.Replace(ctx, generation, snapshot.Documents); err != nil {

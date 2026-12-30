@@ -3,6 +3,7 @@ package fetcher
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"blume-mcp/dispatcher/internal/model"
@@ -21,8 +22,18 @@ func (f *Fetcher) FetchMultiple(ctx context.Context, instances []model.Instance)
 	hasSuccess := false
 	hasFailure := false
 	for _, inst := range instances {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		cached, hasCached := previousDocs[inst.Name]
+		if !hasCached || cached.SourceURL != inst.LLMSURL {
+			cached = model.Document{}
+			hasCached = false
+		}
 		doc, err := f.FetchLLMS(ctx, inst, cached.ETag, cached.LastModified)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		switch {
 		case err == nil:
 			documents = append(documents, doc)
@@ -57,11 +68,18 @@ func (f *Fetcher) FetchMultiple(ctx context.Context, instances []model.Instance)
 			IsStale:       hasFailure,
 		}
 	default:
+		// Only a complete compatible previous snapshot may survive total failure.
+		if len(documents) != len(previous.Documents) {
+			return nil, fmt.Errorf("refresh failed with incompatible cached sources")
+		}
 		// Total failure preserves the previous generation and fetch timestamp.
 		next = previous
 		next.IsStale = true
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	f.snapshot.Set(next)
 	return next, nil
 }

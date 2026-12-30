@@ -154,3 +154,18 @@ func TestDiscoverCancelsOnContextDoneDuringBackoff(t *testing.T) {
 		t.Fatalf("expected exactly 1 request, got %d", reqCount)
 	}
 }
+
+func TestCatalogRejectsNullAndOversizedArray(t *testing.T) {
+	for _, body := range []string{"null", "[]" + strings.Repeat(" ", 10*1024*1024)} {
+		if _, err := testClient(t, body).Discover(context.Background()); err == nil {
+			t.Fatal("invalid catalog accepted")
+		}
+	}
+}
+
+func TestDuplicateEnabledNamesRejected(t *testing.T) {
+	entity := `{"kind":"Component","metadata":{"name":"same","annotations":{"blume-mcp.openai.example/enabled":"true","blume-mcp.openai.example/environment":"int","blume-mcp.openai.example/llms-url":"http://a.blume-mcp-int.svc.cluster.local/llms.txt","blume-mcp.openai.example/mcp-url":"http://a.blume-mcp-int.svc.cluster.local/mcp","blume-mcp.openai.example/public-mcp-url":"https://a.example.com/mcp"}},"spec":{"type":"mcp-server"}}`
+	if _, err := testClient(t, "["+entity+","+entity+"]").Discover(context.Background()); err == nil {
+		t.Fatal("duplicate instance accepted")
+	}
+}

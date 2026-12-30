@@ -26,10 +26,10 @@ func isAllowedHost(host string, allowList []string) bool {
 // Credentials, explicit ports, query parameters, and fragments are rejected.
 func ValidEndpoint(raw, path string, allowList []string) bool {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "http" || u.User != nil || u.Port() != "" || u.Hostname() == "" {
+	if err != nil || u.Scheme != "http" || u.User != nil || u.Port() != "" || strings.HasSuffix(u.Host, ":") || u.Hostname() == "" {
 		return false
 	}
-	if u.Path != path || u.RawQuery != "" || u.Fragment != "" {
+	if u.Path != path || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") || u.Fragment != "" {
 		return false
 	}
 

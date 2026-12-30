@@ -54,13 +54,20 @@ func (f *Fetcher) FetchLLMS(ctx context.Context, inst model.Instance, prevETag s
 		return model.Document{}, fmt.Errorf("url not allowed")
 	}
 
-	return f.doFetch(ctx, targetURL, inst.Name, prevETag, prevLastModified)
+	doc, err := f.doFetch(ctx, targetURL, inst.Name, prevETag, prevLastModified)
+	if err == nil {
+		doc.SourceURL = targetURL
+	}
+	return doc, err
 }
 
 // doFetch retries network errors, rate limits, and server errors up to twice.
 func (f *Fetcher) doFetch(ctx context.Context, targetURL, instName, prevETag, prevLastModified string) (model.Document, error) {
 	var lastErr error
 	for i := 0; i < 3; i++ {
+		if err := ctx.Err(); err != nil {
+			return model.Document{}, err
+		}
 		if i > 0 {
 			select {
 			case <-ctx.Done():
@@ -83,6 +90,9 @@ func (f *Fetcher) doFetch(ctx context.Context, targetURL, instName, prevETag, pr
 
 		resp, err := f.httpClient.Do(req)
 		if err != nil {
+			if ctx.Err() != nil {
+				return model.Document{}, ctx.Err()
+			}
 			lastErr = fmt.Errorf("fetch %s: network error", instName)
 			continue
 		}
