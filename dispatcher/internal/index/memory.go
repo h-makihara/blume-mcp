@@ -109,10 +109,9 @@ func buildSectionSnapshot(ctx context.Context, sections []section, maxTerms, max
 				return
 			}
 			if !exists {
-				term = strings.Clone(term) // do not retain a large normalized section via a tiny token
 				termBytes += len(term)
 			}
-			snapshot.postings[term] = append(list, posting{i, 1})
+			snapshot.postings[strings.Clone(term)] = append(list, posting{i, 1}) // own the map key
 			postingCount++
 		})
 		total += length
