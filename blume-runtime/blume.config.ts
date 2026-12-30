@@ -1,15 +1,9 @@
 import { defineConfig } from "blume";
 
-const instance = process.env.DOCS_INSTANCE;
-const site = process.env.SITE_URL;
+import path from "node:path";
+import { resolveBuildInput } from "./scripts/build-input.mjs";
 
-if (!instance || !site) {
-  throw new Error("DOCS_INSTANCE and SITE_URL are required");
-}
-
-if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(instance)) {
-  throw new Error("DOCS_INSTANCE must be a valid DNS label");
-}
+const { instance, siteUrl: site } = resolveBuildInput(process.env, path.resolve(process.cwd(), ".."));
 
 export default defineConfig({
   title: process.env.DOCS_TITLE ?? instance,

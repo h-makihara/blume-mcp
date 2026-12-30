@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -73,3 +73,15 @@ async function createRepository(t) {
   await writeFile(path.join(docsDir, "index.md"), "# Agent\n");
   return repoRoot;
 }
+
+test("rejects credentials and ambiguous site parameters", async (t) => {
+ const root = await createRepository(t);
+ for (const SITE_URL of ["https://u:p@example.com", "https://example.com?", "https://example.com#"]) {
+  assert.throws(() => resolveBuildInput({...validEnvironment,SITE_URL}, root), /credentials/);
+ }
+});
+test("rejects symlinked documentation", async (t) => {
+ const root = await createRepository(t);
+ await symlink("index.md",path.join(root,"docs","agent","linked.md"));
+ assert.throws(() => resolveBuildInput(validEnvironment,root), /ordinary files/);
+});

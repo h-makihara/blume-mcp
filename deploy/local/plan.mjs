@@ -15,7 +15,7 @@ function hashTree(hash, root, relative) {
   } else if (stat.isFile()) {
     const bytes = readFileSync(filename);
     hash.update(`${relative}\0${bytes.length}\0`).update(bytes);
-  }
+  } else { throw new Error(`Unsupported build input: ${relative}`); }
 }
 function fingerprint(root, paths, metadata = {}) {
   const hash = createHash("sha256").update(JSON.stringify(metadata));
@@ -28,8 +28,9 @@ export function planBuilds(root, instances, previous = {}, { instance = "", tag 
   if (instance && instance !== "dispatcher" && !instances.some((item) => item.Name === instance)) throw new Error(`Unknown instance: ${instance}`);
   const builds = [];
   const descriptions = {};
-  const pin = (name, build) => {
+  const pin = (name, createBuild) => {
     if (!instance || instance === name) {
+      const build = createBuild();
       builds.push(build);
       return build.image;
     }
@@ -39,10 +40,12 @@ export function planBuilds(root, instances, previous = {}, { instance = "", tag 
   };
   const documentation = instances.map((item) => {
     const name = item.Name;
-    if (name === "dispatcher" || name === "sample-catalog") throw new Error(`Reserved local instance name: ${name}`);
+    if (name === "dispatcher" || name === "sample-catalog" || name === "index") throw new Error(`Reserved local instance name: ${name}`);
     const site = `https://${name}.int.blume.localhost`;
-    const imageTag = tag || fingerprint(root, ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "blume-runtime", `docs/${name}`], {site, title: item.Title, description: item.Description});
-    const build = {name, image: `blume-mcp-local/${name}:${imageTag}`, title: item.Title, description: item.Description, site};
+    const build = () => {
+      const imageTag = tag || fingerprint(root, ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "blume-runtime", `docs/${name}`], {site, title: item.Title, description: item.Description});
+      return {name, image: `blume-mcp-local/${name}:${imageTag}`, title: item.Title, description: item.Description, site};
+    };
     descriptions[name] = item.Description;
     return {
       name, title: item.Title, image: pin(name, build), host: `${name}.int.blume.localhost`, replicas: item.Replicas.int,
@@ -50,8 +53,10 @@ export function planBuilds(root, instances, previous = {}, { instance = "", tag 
       resources: {requests: {cpu: item.Resources.Requests.CPU, memory: item.Resources.Requests.Memory}, limits: {cpu: item.Resources.Limits.CPU, memory: item.Resources.Limits.Memory}},
     };
   });
-  const dispatcherTag = tag || fingerprint(root, ["dispatcher"]);
-  const dispatcherImage = pin("dispatcher", {name: "dispatcher", image: `blume-mcp-local/dispatcher:${dispatcherTag}`});
+  const dispatcherImage = pin("dispatcher", () => {
+    const dispatcherTag = tag || fingerprint(root, ["dispatcher"]);
+    return {name: "dispatcher", image: `blume-mcp-local/dispatcher:${dispatcherTag}`};
+  });
   return {builds, values: {documentation: {instances: documentation}, dispatcher: {image: dispatcherImage}, catalog: {descriptions}}};
 }
 

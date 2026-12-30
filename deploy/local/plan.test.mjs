@@ -42,3 +42,14 @@ test("targeted update and rollback preserve deployed neighbours", (t) => {
   assert.throws(() => planBuilds(root, instances, {}, {instance: "agent"}), /No deployed image/);
   assert.throws(() => planBuilds(root, instances, {}, {instance: "typo"}), /Unknown instance/);
 });
+
+test("targeted build uses only selected input and previous image pins", (t) => {
+ const {root,instances}=fixture(t);
+ const old=planBuilds(root,instances);
+ rmSync(path.join(root,"docs/server"), {recursive:true});
+ rmSync(path.join(root,"dispatcher"), {recursive:true});
+ const next=planBuilds(root,instances,old.values,{instance:"agent"});
+ assert.equal(next.builds.length,1);
+ assert.equal(next.values.documentation.instances[1].image,old.values.documentation.instances[1].image);
+ assert.equal(next.values.dispatcher.image,old.values.dispatcher.image);
+});
