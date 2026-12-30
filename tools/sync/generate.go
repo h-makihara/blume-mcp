@@ -27,6 +27,9 @@ func ValidateMCPConfig(dirName string, cfg *MCPConfig) []string {
 	if cfg.Metadata.Name != dirName {
 		return []string{fmt.Sprintf("docs/%s/mcp.yaml: metadata.name must match directory name: got %q, want %q", dirName, cfg.Metadata.Name, dirName)}
 	}
+	if dirName == "dispatcher" || dirName == "sample-catalog" {
+		return []string{fmt.Sprintf("docs/%s: name is reserved for platform components", dirName)}
+	}
 
 	if cfg.Metadata.Title == "" {
 		return []string{fmt.Sprintf("docs/%s/mcp.yaml: metadata.title is required", dirName)}

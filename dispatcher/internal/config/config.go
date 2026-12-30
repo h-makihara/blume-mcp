@@ -18,6 +18,7 @@ type Config struct {
 	CatalogRefreshInterval time.Duration
 	LLMSRefreshInterval    time.Duration
 	Timeout                time.Duration
+	MCPCallTimeout         time.Duration
 	MaxContentSize         int // in bytes
 	AllowedFetchHostSuffix string
 	HTTPAddr               string
@@ -32,6 +33,7 @@ func DefaultConfig() Config {
 		CatalogRefreshInterval: 60 * time.Second,
 		LLMSRefreshInterval:    5 * time.Minute,
 		Timeout:                5 * time.Second,
+		MCPCallTimeout:         8 * time.Second,
 		MaxContentSize:         5 * 1024 * 1024, // 5 MiB
 		HTTPAddr:               ":8080",
 		RouterTopK:             3,
@@ -63,6 +65,9 @@ func LoadFromEnv() Config {
 	}
 
 	maxSize := os.Getenv("MAX_CONTENT_SIZE")
+	if value, ok := os.LookupEnv("MCP_CALL_TIMEOUT"); ok {
+		cfg.MCPCallTimeout, _ = time.ParseDuration(value)
+	}
 	if n, err := strconv.Atoi(maxSize); err == nil {
 		cfg.MaxContentSize = n
 	}
@@ -110,8 +115,17 @@ func (c *Config) Validate() error {
 	if c.Timeout <= 0 {
 		errs = append(errs, errors.New("FETCH_TIMEOUT must be positive"))
 	}
+	if c.MCPCallTimeout <= 0 || c.MCPCallTimeout > 10*time.Second {
+		errs = append(errs, errors.New("MCP_CALL_TIMEOUT must be positive and at most 10s"))
+	}
 	if c.MaxContentSize <= 0 {
 		errs = append(errs, errors.New("MAX_CONTENT_SIZE must be positive"))
+	}
+	if c.Environment == "" {
+		errs = append(errs, errors.New("ENVIRONMENT is required"))
+	}
+	if c.BackstageBaseURL == "" {
+		errs = append(errs, errors.New("BACKSTAGE_BASE_URL is required"))
 	}
 	if c.HTTPAddr == "" {
 		errs = append(errs, errors.New("HTTP_ADDR must not be empty"))

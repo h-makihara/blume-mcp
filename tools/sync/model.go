@@ -129,6 +129,7 @@ type Config struct {
 	BaseDomain string
 	Registry   string
 	ImageTag   string
+	Instance   string // update only this instance's image; preserve other pins
 	Check      bool
 	DocsDir    string
 	DeployDir  string

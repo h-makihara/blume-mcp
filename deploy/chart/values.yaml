@@ -6,3 +6,15 @@ ingressClass: nginx
 tlsIssuer: "letsencrypt-prod"
 tlsSecret: ""
 instances: []
+
+# Configure the existing Backstage endpoint and a pinned image before enabling.
+dispatcher:
+  enabled: false
+  image: ""
+  host: ""
+  replicas: 2
+  backstageBaseUrl: ""
+  backstageTokenSecret: ""
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}

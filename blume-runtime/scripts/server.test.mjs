@@ -127,6 +127,12 @@ test("built server exposes the Task 2 HTTP contract", async (t) => {
   const toolNames = toolsBody.result.tools.map((t) => t.name).sort();
   const expectedTools = ["get_navigation", "get_page", "list_pages", "search_docs"];
   assert.deepEqual(toolNames, expectedTools);
+
+  const downstream = spawnSync("go", ["test", "-count=1", "-run", "^TestClientWithBlumeRuntime$", "./internal/mcpclient"], {
+    cwd: path.resolve(runtimeDir, "../dispatcher"), encoding: "utf8", timeout: 60000,
+    env: {...process.env, BLUME_MCP_RUNTIME_URL: baseUrl},
+  });
+  assert.equal(downstream.status, 0, `Dispatcher -> Blume MCP: ${downstream.stdout}\n${downstream.stderr}`);
 });
 
 async function getAvailablePort() {

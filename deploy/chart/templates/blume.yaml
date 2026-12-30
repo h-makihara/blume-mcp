@@ -129,7 +129,9 @@ metadata:
     {{- include "blume-mcp.instanceLabels" $ | nindent 4 }}
     app.kubernetes.io/instance: {{ .name }}
   annotations:
+    {{- if $.Values.tlsIssuer }}
     kubernetes.io/tls-acme: "true"
+    {{- end }}
     {{- if $.Values.ingressClass }}
     kubernetes.io/ingress.class: {{ $.Values.ingressClass }}
     {{- end }}

@@ -1,5 +1,7 @@
 # BlumeマルチMCPプラットフォーム Implementation Plan
 
+> 2026-09-26更新: 文書配置、対象別イメージ更新・戻し、ローカルビルド、集約MCPの現在の運用契約は [operations.md](operations.md) とREADMEを参照。本書の共通タグ更新・未実装項目の記述より、そちらを優先する。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `docs/<name>/` を追加して同期コマンドを実行すると、Blume製MCPサーバーがフォルダ単位でKubernetesへ追加され、Go製Dispatcherが問い合わせを適切なMCPへ振り分け、Backstageで全サービスを参照できる基盤を構築する。

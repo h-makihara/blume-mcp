@@ -441,18 +441,23 @@ func TestHelmSchemaRejectsInvalidImageTag(t *testing.T) {
 	}
 }
 
-func renderHelmResources(t *testing.T, env string) map[string]map[string]interface{} {
+func renderHelmResources(t *testing.T, env string, extra ...string) map[string]map[string]interface{} {
 	t.Helper()
 	cmd := exec.Command(
 		"helm", "template", "blume-mcp", "../../deploy/chart",
 		"-f", "../../deploy/env/"+env+".yaml",
 		"-f", "../../deploy/generated/"+env+".yaml",
 	)
+	cmd.Args = append(cmd.Args, extra...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("helm template: %v\n%s", err, output)
 	}
+	return parseHelmResources(t, output)
+}
 
+func parseHelmResources(t *testing.T, output []byte) map[string]map[string]interface{} {
+	t.Helper()
 	resources := make(map[string]map[string]interface{})
 	decoder := yaml.NewDecoder(strings.NewReader(string(output)))
 	for {
@@ -476,6 +481,52 @@ func renderHelmResources(t *testing.T, env string) map[string]map[string]interfa
 		resources[kind+"/"+name] = resource
 	}
 	return resources
+}
+
+func TestLocalHelmImageUpdateDoesNotRestartNeighbours(t *testing.T) {
+	// The sole dependency is the repository's local chart; no registry is used.
+	if output, err := exec.Command("helm", "dependency", "build", "../../deploy/local/chart", "--skip-refresh").CombinedOutput(); err != nil {
+		t.Fatalf("prepare local chart: %v\n%s", err, output)
+	}
+	render := func(extra ...string) map[string]map[string]interface{} {
+		t.Helper()
+		args := append([]string{"template", "blume-mcp", "../../deploy/local/chart", "-f", "../../deploy/local/chart/values.yaml", "--namespace", "blume-mcp-int"}, extra...)
+		output, err := exec.Command("helm", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("render local chart: %v\n%s", err, output)
+		}
+		return parseHelmResources(t, output)
+	}
+	before := render()
+	after := render("--set-string", "documentation.instances[0].image=blume-mcp-local/agent:changed")
+	if reflect.DeepEqual(before["Deployment/blume-agent"], after["Deployment/blume-agent"]) {
+		t.Fatal("selected image did not change")
+	}
+	for _, name := range []string{"blume-server", "blume-dispatcher", "blume-sample-catalog"} {
+		if !reflect.DeepEqual(before["Deployment/"+name], after["Deployment/"+name]) {
+			t.Fatalf("unrelated Deployment %s changed", name)
+		}
+	}
+}
+
+func TestHelmDispatcherAndIndependentImages(t *testing.T) {
+	flags := []string{"--set", "dispatcher.enabled=true", "--set-string", "dispatcher.image=registry.example.com/blume-mcp/dispatcher:v1", "--set-string", "dispatcher.host=dispatcher.int.mcp.example.com", "--set-string", "dispatcher.backstageBaseUrl=http://backstage:7007", "--set-string", "dispatcher.backstageTokenSecret=backstage-token"}
+	before := renderHelmResources(t, "int", flags...)
+	for _, kind := range []string{"Deployment", "Service", "Ingress", "PodDisruptionBudget"} {
+		if before[kind+"/blume-dispatcher"] == nil {
+			t.Fatalf("missing %s/dispatcher", kind)
+		}
+	}
+	after := renderHelmResources(t, "int", append(flags, "--set-string", "instances[0].image=registry.example.com/blume-mcp/agent:v2")...)
+	for _, name := range []string{"blume-server", "blume-dispatcher"} {
+		if !reflect.DeepEqual(before["Deployment/"+name], after["Deployment/"+name]) {
+			t.Fatalf("unrelated deployment %s changed", name)
+		}
+	}
+	policy, _ := yaml.Marshal(before["NetworkPolicy/blume-agent"])
+	if !strings.Contains(string(policy), "app.kubernetes.io/name: blume-dispatcher") {
+		t.Fatal("dispatcher cannot access Blume")
+	}
 }
 
 func assertNestedValue(t *testing.T, root map[string]interface{}, want string, path ...string) {

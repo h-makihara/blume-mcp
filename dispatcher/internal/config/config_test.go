@@ -28,6 +28,9 @@ func TestLoadFromEnvRejectsMalformedRouterValues(t *testing.T) {
 		want  string
 	}{
 		{name: "malformed topK", env: "ROUTER_TOP_K", value: "not-an-integer", want: "ROUTER_TOP_K"},
+		{name: "malformed MCP timeout", env: "MCP_CALL_TIMEOUT", value: "bad", want: "MCP_CALL_TIMEOUT"},
+		{name: "long MCP timeout", env: "MCP_CALL_TIMEOUT", value: "11s", want: "MCP_CALL_TIMEOUT"},
+		{name: "zero MCP timeout", env: "MCP_CALL_TIMEOUT", value: "0s", want: "MCP_CALL_TIMEOUT"},
 		{name: "malformed minimum score", env: "ROUTER_MIN_SCORE", value: "not-a-float", want: "ROUTER_MIN_SCORE"},
 		{name: "NaN minimum score", env: "ROUTER_MIN_SCORE", value: "NaN", want: "ROUTER_MIN_SCORE"},
 		{name: "positive infinity minimum score", env: "ROUTER_MIN_SCORE", value: "+Inf", want: "ROUTER_MIN_SCORE"},
@@ -109,6 +112,8 @@ func TestConfigValidateHTTPAndRouterConfig(t *testing.T) {
 	for _, topK := range []int{1, 10} {
 		t.Run("valid topK", func(t *testing.T) {
 			cfg := DefaultConfig()
+			cfg.Environment = "int"
+			cfg.BackstageBaseURL = "https://backstage.example"
 			cfg.HTTPAddr = ":8080"
 			cfg.RouterTopK = topK
 			if err := cfg.Validate(); err != nil {

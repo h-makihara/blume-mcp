@@ -20,6 +20,13 @@ spec:
     - Egress
   ingress:
     - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: blume-dispatcher
+      ports:
+        - protocol: TCP
+          port: 4321
+    - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx

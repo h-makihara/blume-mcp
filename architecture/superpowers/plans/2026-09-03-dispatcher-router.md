@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.20, standard library, `golang.org/x/text/unicode/norm` v0.14.0.
 
-**Spec:** `docs/superpowers/specs/2026-09-03-dispatcher-router-design.md`
+**Spec:** `architecture/superpowers/specs/2026-09-03-dispatcher-router-design.md`
 
 ## Global Constraints
 

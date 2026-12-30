@@ -22,7 +22,7 @@ var (
 
 // Catalog discovers the enabled MCP instances.
 type Catalog interface {
-	Discover(...context.Context) ([]model.Instance, error)
+	Discover(context.Context) ([]model.Instance, error)
 }
 
 // Fetcher builds a document snapshot for the supplied catalog.
@@ -35,6 +35,7 @@ type RouteResult struct {
 	Generation string
 	Stale      bool
 	Candidates []model.Candidate
+	Instances  []model.Instance // endpoints from the same generation as Candidates
 }
 
 // View is an owned copy of the currently published runtime metadata.
@@ -173,6 +174,7 @@ func (r *Runtime) Route(ctx context.Context, query string, topK int) (RouteResul
 		Generation: current.generation,
 		Stale:      current.stale,
 		Candidates: append([]model.Candidate(nil), candidates...),
+		Instances:  cloneInstances(current.instances),
 	}, nil
 }
 

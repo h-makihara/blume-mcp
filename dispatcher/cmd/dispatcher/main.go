@@ -6,18 +6,18 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
-	"regexp"
 	"syscall"
 	"time"
 
 	"blume-mcp/dispatcher/internal/catalog"
 	"blume-mcp/dispatcher/internal/config"
 	"blume-mcp/dispatcher/internal/fetcher"
+	"blume-mcp/dispatcher/internal/mcpclient"
 	"blume-mcp/dispatcher/internal/model"
 	"blume-mcp/dispatcher/internal/server"
+	"blume-mcp/dispatcher/internal/urlpolicy"
 )
 
 func main() {
@@ -28,7 +28,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Load token from file if specified, else use env var
 	if cfg.BackstageTokenFile != "" {
 		tokenBytes, err := os.ReadFile(cfg.BackstageTokenFile)
 		if err != nil {
@@ -41,15 +40,17 @@ func main() {
 		cfg.CatalogURL = cfg.BackstageBaseURL
 	}
 
-	// Build allowlist from config
 	allowList := []string{}
 	if cfg.AllowedFetchHostSuffix != "" {
 		allowList = append(allowList, cfg.AllowedFetchHostSuffix)
 	}
+	if cfg.Environment != "" {
+		allowList = append(allowList, urlpolicy.DefaultAllowedSuffix(cfg.Environment))
+	}
 
 	store := model.NewSnapshotStore()
 	f := fetcher.NewFetcher(cfg, allowList, store)
-	client := catalog.NewClient(cfg)
+	client := catalog.NewClient(cfg, allowList)
 
 	runtime := server.NewRuntime(client, f, cfg.RouterMinScore, cfg.RouterAmbiguityDelta)
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -87,7 +88,7 @@ func run(ctx context.Context, cfg config.Config, runtime runtimeService, listene
 		return nil
 	}
 
-	httpServer := newHTTPServer(runtime, cfg.RouterTopK)
+	httpServer := newHTTPServer(runtime, cfg.RouterTopK, cfg)
 	serveDone := make(chan error, 1)
 	go func() {
 		serveDone <- httpServer.Serve(listener)
@@ -130,44 +131,16 @@ func run(ctx context.Context, cfg config.Config, runtime runtimeService, listene
 	return errors.Join(serveErr, shutdownErr)
 }
 
-func newHTTPServer(runtime runtimeService, routerTopK int) *http.Server {
+func newHTTPServer(runtime runtimeService, routerTopK int, configs ...config.Config) *http.Server {
+	cfg := config.DefaultConfig()
+	if len(configs) > 0 {
+		cfg = configs[0]
+	}
+	allowList := []string{urlpolicy.DefaultAllowedSuffix(cfg.Environment), cfg.AllowedFetchHostSuffix}
 	return &http.Server{
-		Handler:           server.NewHandler(runtime, routerTopK),
+		Handler:           server.NewHandler(runtime, routerTopK, mcpclient.NewClient(cfg, allowList)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-}
-
-// stripInternalDetails removes internal URLs, IPs, and tokens from error messages.
-func stripInternalDetails(err error) error {
-	if err == nil {
-		return nil
-	}
-
-	str := err.Error()
-
-	// Remove internal IPs and private ranges
-	privateIP := regexp.MustCompile(`\b(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|localhost)\b`)
-	str = privateIP.ReplaceAllString(str, "[redacted-host]")
-
-	// Remove URLs
-	urlRegex := regexp.MustCompile(`https?://[^\s,)"']+`)
-	str = urlRegex.ReplaceAllStringFunc(str, func(u string) string {
-		if parsed, err := url.Parse(u); err == nil {
-			if parsed.Hostname() != "" {
-				return "[redacted-url:" + parsed.Hostname() + "]"
-			}
-		}
-		return "[redacted-url]"
-	})
-
-	// Remove tokens
-	tokenRegex := regexp.MustCompile(`Bearer\s+[A-Za-z0-9\-._~+/]+=*\b`)
-	str = tokenRegex.ReplaceAllString(str, "Bearer [redacted-token]")
-
-	if str != err.Error() {
-		return fmt.Errorf("%s", str)
-	}
-	return err
 }

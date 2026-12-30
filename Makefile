@@ -1,16 +1,22 @@
 ENV ?= int
 TAG ?=
+INSTANCE ?=
 
-.PHONY: sync render render-all lint test deploy helm-test render-local
+.PHONY: sync render render-all lint test deploy helm-test render-local deploy-local smoke-local integration-test
+
+# Docker Desktop-only int demo. CI deployment remains a separate entry point.
+deploy-local:
+	@bash deploy/local/deploy.sh
+
+smoke-local:
+	@bash deploy/local/smoke.sh
 
 sync:
-	@test -n "$(TAG)" || (echo "TAG is required" >&2; exit 1)
 	@mkdir deploy/.sync.$(ENV).lock 2>/dev/null || (echo "Error: Another sync is running for $(ENV)." >&2; exit 1)
 	@trap 'rm -rf deploy/.sync.$(ENV).lock' EXIT; \
-	go run ./tools/sync --env $(ENV) --image-tag $(TAG) $(ARGS)
+	go run ./tools/sync --env "$(ENV)" $(if $(TAG),--image-tag "$(TAG)") $(if $(INSTANCE),--instance "$(INSTANCE)") $(ARGS)
 
 render-all:
-	@test -n "$(TAG)" || (echo "TAG is required" >&2; exit 1)
 	@set -e; \
 	for env in int stg prd; do \
 		$(MAKE) sync ENV=$$env TAG=$(TAG); \
@@ -38,14 +44,21 @@ helm-test:
 
 # test: Go tests + Helm lint + Helm assertions
 test: lint go-test helm-test
+	@node --test deploy/local/plan.test.mjs blume-runtime/scripts/build-instance.test.mjs
+
+integration-test:
+	@cd dispatcher && BLUME_MCP_SDK_TEST=1 go test -count=1 -race ./internal/server
+	@node --test blume-runtime/scripts/server.test.mjs
 
 go-test:
 	@echo "Running Go tests..."
 	@go test -race ./tools/...
+	@cd dispatcher && go test -race ./...
 
 lint:
 	@test -z "$$(gofmt -l ./tools/)" || (gofmt -d ./tools/; exit 1)
 	@go vet ./tools/...
+	@cd dispatcher && go vet ./...
 
 # deploy: CI-only target. Requires CI=1 to prevent accidental local cluster changes.
 # Sync, test, and render are executed sequentially to prevent race conditions.

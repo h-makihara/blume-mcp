@@ -38,3 +38,4 @@ blume-runtime/.blume/
 blume-runtime/dist/
 .pnpm-store/
 .worktrees/
+deploy/local/chart/charts/

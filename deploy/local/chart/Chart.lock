@@ -1,0 +1,6 @@
+dependencies:
+- name: blume-mcp
+  repository: file://../../chart
+  version: 0.1.0
+digest: sha256:07d07ffc00763c2cca0a16bb17f71cd2cf5b9eb3537b6c512e553572fe515058
+generated: "2026-09-12T23:48:49.676904+09:00"

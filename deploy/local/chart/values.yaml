@@ -1,0 +1,42 @@
+documentation:
+  environment: int
+  baseDomain: blume.localhost
+  ingressClass: traefik-int
+  tlsIssuer: ""
+  tlsSecret: blume-local-tls
+  instances:
+    - name: agent
+      title: Agent MCP Documentation
+      image: blume-mcp-local/agent:dev
+      host: agent.int.blume.localhost
+      replicas: 1
+      mcpPath: /mcp
+      llmsPath: /llms.txt
+      catalogEntityRef: component:default/blume-mcp-agent
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 512Mi}
+    - name: server
+      title: Server MCP Documentation
+      image: blume-mcp-local/server:dev
+      host: server.int.blume.localhost
+      replicas: 1
+      mcpPath: /mcp
+      llmsPath: /llms.txt
+      catalogEntityRef: component:default/blume-mcp-server
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 512Mi}
+dispatcher:
+  image: blume-mcp-local/dispatcher:dev
+  host: dispatcher.int.blume.localhost
+catalog:
+  image: node:22.23.2-bookworm-slim
+  descriptions:
+    agent: Agentの認証設定、APIトークン、ジョブ実行と再試行のサンプル文書
+    server: Serverのデプロイ、Kubernetes、ヘルスチェックと障害調査のサンプル文書
+ingressSource:
+  namespace: support-ticket-portal-int
+  podLabels:
+    app.kubernetes.io/name: traefik
+    app.kubernetes.io/instance: support-ticket-portal-int-traefik-support-ticket-portal-int

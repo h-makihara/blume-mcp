@@ -15,8 +15,8 @@ import (
 
 type runtimeCatalogFunc func(...context.Context) ([]model.Instance, error)
 
-func (f runtimeCatalogFunc) Discover(ctx ...context.Context) ([]model.Instance, error) {
-	return f(ctx...)
+func (f runtimeCatalogFunc) Discover(ctx context.Context) ([]model.Instance, error) {
+	return f(ctx)
 }
 
 type runtimeFetcherFunc func(context.Context, []model.Instance) (*model.Snapshot, error)

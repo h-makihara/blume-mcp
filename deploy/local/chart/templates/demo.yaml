@@ -1,0 +1,160 @@
+{{- if or (ne .Release.Namespace "blume-mcp-int") (ne .Values.documentation.environment "int") }}
+{{- fail "The local demo is restricted to namespace blume-mcp-int and environment int" }}
+{{- end }}
+{{- $catalogInstances := list }}
+{{- range .Values.documentation.instances }}
+{{- $catalogInstances = append $catalogInstances (dict "name" .name "title" .title "host" .host) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blume-sample-catalog
+data:
+  catalog-server.mjs: |
+    {{- .Files.Get "files/catalog-server.mjs" | nindent 4 }}
+  catalog.json: |
+    [
+    {{- range $index, $instance := .Values.documentation.instances }}
+    {{- if $index }},{{ end }}
+      {
+        "apiVersion": "backstage.io/v1alpha1",
+        "kind": "Component",
+        "metadata": {
+          "name": {{ printf "blume-mcp-%s" $instance.name | quote }},
+          "title": {{ $instance.title | quote }},
+          "description": {{ index $.Values.catalog.descriptions $instance.name | default $instance.title | quote }},
+          "annotations": {
+            "blume-mcp.openai.example/enabled": "true",
+            "blume-mcp.openai.example/environment": "int",
+            "blume-mcp.openai.example/aliases": {{ $instance.name | quote }},
+            "blume-mcp.openai.example/priority": "100",
+            "blume-mcp.openai.example/llms-url": {{ printf "http://blume-%s.blume-mcp-int.svc.cluster.local/llms.txt" $instance.name | quote }},
+            "blume-mcp.openai.example/mcp-url": {{ printf "http://blume-%s.blume-mcp-int.svc.cluster.local/mcp" $instance.name | quote }},
+            "blume-mcp.openai.example/public-mcp-url": {{ printf "https://%s/mcp" $instance.host | quote }}
+          }
+        },
+        "spec": {"type": "mcp-server", "lifecycle": "experimental", "owner": "group:default/demo"}
+      }
+    {{- end }}
+    ]
+---
+{{- range $name := list "sample-catalog" "dispatcher" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blume-{{ $name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: blume-{{ $name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: blume-{{ $name }}
+      {{- if eq $name "sample-catalog" }}
+      annotations:
+        sample-config-checksum: {{ printf "%s%s%s" (toJson $catalogInstances) (toJson $.Values.catalog.descriptions) ($.Files.Get "files/catalog-server.mjs") | sha256sum }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $name }}
+          {{- if eq $name "sample-catalog" }}
+          image: {{ $.Values.catalog.image }}
+          command: ["node", "/fixture/catalog-server.mjs"]
+          volumeMounts:
+            - name: fixture
+              mountPath: /fixture
+              readOnly: true
+          {{- else }}
+          image: {{ $.Values.dispatcher.image }}
+          env:
+            - {name: ENVIRONMENT, value: int}
+            - {name: HTTP_ADDR, value: ":8080"}
+            - {name: BACKSTAGE_BASE_URL, value: "http://blume-sample-catalog"}
+            - {name: CATALOG_REFRESH_INTERVAL, value: "15s"}
+            - {name: LLMS_REFRESH_INTERVAL, value: "30s"}
+          {{- end }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet:
+              path: {{ if eq $name "dispatcher" }}/readyz{{ else }}/healthz{{ end }}
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 15
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      {{- if eq $name "sample-catalog" }}
+      volumes:
+        - name: fixture
+          configMap: {name: blume-sample-catalog}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: blume-{{ $name }}
+spec:
+  selector:
+    app.kubernetes.io/name: blume-{{ $name }}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: blume-dispatcher
+spec:
+  ingressClassName: {{ .Values.documentation.ingressClass }}
+  rules:
+    - host: {{ .Values.dispatcher.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: blume-dispatcher
+                port: {number: 80}
+  tls:
+    - hosts: [{{ .Values.dispatcher.host | quote }}]
+      secretName: {{ .Values.documentation.tlsSecret }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: blume-local-documentation-access
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: documentation-mcp
+      app.kubernetes.io/part-of: blume-mcp-platform
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: blume-dispatcher
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.ingressSource.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.ingressSource.podLabels | nindent 14 }}
+      ports: [{protocol: TCP, port: 4321}]

@@ -51,27 +51,24 @@ func NewSnapshotStore() *SnapshotStore {
 	return &SnapshotStore{current: &p}
 }
 
-// Get returns the current snapshot.
+// Get returns an owned copy of the current snapshot, including document content.
 func (s *SnapshotStore) Get() *Snapshot {
-	p := s.current.Load()
-	c := *p
-	c.Documents = make([]Document, len(p.Documents))
-	for i, d := range p.Documents {
-		c.Documents[i] = d
-		c.Documents[i].Content = append([]byte(nil), d.Content...)
-	}
-	return &c
+	return cloneSnapshot(s.current.Load())
 }
 
-// Set updates the snapshot atomically.
+// Set publishes an owned copy of the snapshot atomically.
 func (s *SnapshotStore) Set(snapshot *Snapshot) {
-	c := *snapshot
-	c.Documents = make([]Document, len(snapshot.Documents))
-	for i, d := range snapshot.Documents {
-		c.Documents[i] = d
-		c.Documents[i].Content = append([]byte(nil), d.Content...)
+	s.current.Store(cloneSnapshot(snapshot))
+}
+
+func cloneSnapshot(snapshot *Snapshot) *Snapshot {
+	cloned := *snapshot
+	cloned.Documents = make([]Document, len(snapshot.Documents))
+	for i, doc := range snapshot.Documents {
+		cloned.Documents[i] = doc
+		cloned.Documents[i].Content = append([]byte(nil), doc.Content...)
 	}
-	s.current.Store(&c)
+	return &cloned
 }
 
 // Match represents a matched section from a document.

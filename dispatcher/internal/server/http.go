@@ -21,8 +21,13 @@ type Reader interface {
 }
 
 // NewHandler returns the dispatcher HTTP API handler.
-func NewHandler(runtime Reader, defaultTopK int) http.Handler {
+func NewHandler(runtime Reader, defaultTopK int, downstream ...ToolCaller) http.Handler {
 	mux := http.NewServeMux()
+	var caller ToolCaller
+	if len(downstream) > 0 {
+		caller = downstream[0]
+	}
+	mux.Handle("/mcp", newMCPHandler(runtime, defaultTopK, caller))
 	mux.HandleFunc("/v1/route", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			methodNotAllowed(w, http.MethodPost)

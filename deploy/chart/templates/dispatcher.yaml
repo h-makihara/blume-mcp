@@ -1,0 +1,109 @@
+{{- if .Values.dispatcher.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blume-dispatcher
+  namespace: {{ include "blume-mcp.namespace" . }}
+spec:
+  replicas: {{ .Values.dispatcher.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: blume-dispatcher
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: blume-dispatcher
+        app.kubernetes.io/component: dispatcher
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: dispatcher
+          image: {{ required "dispatcher.image is required" .Values.dispatcher.image | quote }}
+          imagePullPolicy: IfNotPresent
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            - name: ENVIRONMENT
+              value: {{ .Values.environment | quote }}
+            - name: BACKSTAGE_BASE_URL
+              value: {{ required "dispatcher.backstageBaseUrl is required" .Values.dispatcher.backstageBaseUrl | quote }}
+            {{- if .Values.dispatcher.backstageTokenSecret }}
+            - name: BACKSTAGE_TOKEN_FILE
+              value: /var/run/secrets/backstage/token
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 15
+          resources:
+            {{- toYaml .Values.dispatcher.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          {{- if .Values.dispatcher.backstageTokenSecret }}
+          volumeMounts:
+            - {name: backstage-token, mountPath: /var/run/secrets/backstage, readOnly: true}
+          {{- end }}
+      {{- if .Values.dispatcher.backstageTokenSecret }}
+      volumes:
+        - name: backstage-token
+          secret:
+            secretName: {{ .Values.dispatcher.backstageTokenSecret }}
+            items: [{key: token, path: token}]
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: blume-dispatcher
+  namespace: {{ include "blume-mcp.namespace" . }}
+spec:
+  selector:
+    app.kubernetes.io/name: blume-dispatcher
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: blume-dispatcher
+  namespace: {{ include "blume-mcp.namespace" . }}
+  {{- if .Values.tlsIssuer }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ .Values.tlsIssuer | quote }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingressClass }}
+  rules:
+    - host: {{ required "dispatcher.host is required" .Values.dispatcher.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: blume-dispatcher
+                port: {number: 80}
+  tls:
+    - hosts: [{{ .Values.dispatcher.host | quote }}]
+      secretName: {{ .Values.tlsSecret | default "blume-dispatcher-tls" }}
+{{- if ge (int .Values.dispatcher.replicas) 2 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: blume-dispatcher
+  namespace: {{ include "blume-mcp.namespace" . }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: blume-dispatcher
+{{- end }}
+{{- end }}

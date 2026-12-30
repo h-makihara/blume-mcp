@@ -383,6 +383,7 @@ func TestMainLoadsTokenFileAndHandlesSIGTERM(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestDispatcherMainProcess$")
 	cmd.Env = append(os.Environ(),
 		"DISPATCHER_MAIN_TEST=1",
+		"ENVIRONMENT=int",
 		"BACKSTAGE_BASE_URL="+catalog.URL,
 		"BACKSTAGE_TOKEN_FILE="+tokenFile,
 		"HTTP_ADDR=127.0.0.1:0",

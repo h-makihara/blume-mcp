@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.20, `net/http`, `httptest`, `sync/atomic`, existing dispatcher catalog/fetcher/index/router packages
 
-**Spec:** `docs/superpowers/specs/2026-09-04-dispatcher-http-api-design.md`
+**Spec:** `architecture/superpowers/specs/2026-09-04-dispatcher-http-api-design.md`
 
 ## Global Constraints
 

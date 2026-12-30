@@ -1,0 +1,10 @@
+apiVersion: v2
+name: blume-mcp-local
+description: Docker Desktop int demo with documentation, Dispatcher and a sample catalog
+type: application
+version: 0.1.0
+dependencies:
+  - name: blume-mcp
+    alias: documentation
+    version: 0.1.0
+    repository: file://../../chart

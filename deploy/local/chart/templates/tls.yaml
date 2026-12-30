@@ -1,0 +1,18 @@
+{{- $existing := lookup "v1" "Secret" .Release.Namespace .Values.documentation.tlsSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.documentation.tlsSecret }}
+  annotations:
+    blume-mcp.openai.example/local-certificate: wildcard-v1
+type: kubernetes.io/tls
+data:
+  {{- if and $existing (eq (index ($existing.metadata.annotations | default dict) "blume-mcp.openai.example/local-certificate") "wildcard-v1") }}
+  tls.crt: {{ index $existing.data "tls.crt" }}
+  tls.key: {{ index $existing.data "tls.key" }}
+  {{- else }}
+  {{- $hosts := list "*.int.blume.localhost" }}
+  {{- $cert := genSelfSignedCert "Blume local int demo" nil $hosts 365 }}
+  tls.crt: {{ $cert.Cert | b64enc }}
+  tls.key: {{ $cert.Key | b64enc }}
+  {{- end }}

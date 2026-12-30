@@ -17,7 +17,8 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func testClient(t *testing.T, body string) *Client {
 	t.Helper()
-	c := NewClient(config.Config{BackstageBaseURL: "http://backstage.invalid", Environment: "int", Timeout: time.Second})
+	allowList := []string{"blume-mcp-int.svc.cluster.local"}
+	c := NewClient(config.Config{BackstageBaseURL: "http://backstage.invalid", Environment: "int", Timeout: time.Second}, allowList)
 	c.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})
@@ -103,7 +104,8 @@ func TestValidPublicMCPURL(t *testing.T) {
 }
 
 func TestDiscoverPropagatesContextAndDoesNotExposeBody(t *testing.T) {
-	c := NewClient(config.Config{BackstageBaseURL: "http://backstage.invalid", Timeout: time.Second})
+	allowList := []string{}
+	c := NewClient(config.Config{BackstageBaseURL: "http://backstage.invalid", Timeout: time.Second}, allowList)
 	c.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.Context().Err() == nil {
 			t.Fatal("request context was not canceled")
@@ -118,5 +120,37 @@ func TestDiscoverPropagatesContextAndDoesNotExposeBody(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "backstage.invalid") {
 		t.Fatalf("error exposes internal detail: %v", err)
+	}
+}
+
+func TestDiscoverCancelsOnContextDoneDuringBackoff(t *testing.T) {
+	allowList := []string{}
+	ctx, cancel := context.WithCancel(context.Background())
+	c := NewClient(config.Config{BackstageBaseURL: "http://backstage.invalid", Timeout: time.Second}, allowList)
+	reqCount := 0
+	triggerCancel := make(chan struct{})
+	c.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		reqCount++
+		if reqCount == 1 {
+			close(triggerCancel)
+			return &http.Response{StatusCode: http.StatusInternalServerError, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("[]")), Request: r}, nil
+	})
+
+	go func() {
+		<-triggerCancel
+		cancel()
+	}()
+
+	instances, err := c.Discover(ctx)
+	if err != context.Canceled {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if len(instances) != 0 {
+		t.Fatalf("expected no instances, got %d", len(instances))
+	}
+	if reqCount != 1 {
+		t.Fatalf("expected exactly 1 request, got %d", reqCount)
 	}
 }
