@@ -129,26 +129,69 @@ func buildSectionSnapshot(ctx context.Context, sections []section, maxTerms, max
 	return snapshot, nil
 }
 
-func (s *sectionSnapshot) termPostings(ctx context.Context, term string) ([]posting, error) {
-	if s.postings != nil {
-		return s.postings[term], nil
+// fallbackScores visits the corpus twice, retaining only query-term statistics.
+// Its cost scales with corpus tokens rather than multiplying by query terms.
+func (s *sectionSnapshot) fallbackScores(ctx context.Context, terms []string) ([]float64, error) {
+	indices := make(map[string]int, len(terms))
+	for i, term := range terms {
+		indices[term] = i
 	}
-	var result []posting
+	frequencies := make([]int, len(terms))
+	df := make([]int, len(terms))
+	matched := make([]int, 0, len(terms))
+	visitSection := func(candidate section) {
+		matched = matched[:0]
+		scanWords(candidate, func(word string) {
+			if index, exists := indices[word]; exists {
+				if frequencies[index] == 0 {
+					matched = append(matched, index)
+				}
+				frequencies[index]++
+			}
+		})
+	}
+	reset := func() {
+		for _, index := range matched {
+			frequencies[index] = 0
+		}
+	}
+	for _, candidate := range s.sections {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		visitSection(candidate)
+		for _, index := range matched {
+			df[index]++
+		}
+		reset()
+	}
+	idfs := make([]float64, len(terms))
+	haveMatch := false
+	n := float64(len(s.sections))
+	for i, frequency := range df {
+		if frequency > 0 {
+			haveMatch = true
+			d := float64(frequency)
+			idfs[i] = math.Log(1 + (n-d+0.5)/(d+0.5))
+		}
+	}
+	if !haveMatch {
+		return nil, nil
+	}
+	scores := make([]float64, len(s.sections))
 	for i, candidate := range s.sections {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		tf := 0
-		scanWords(candidate, func(word string) {
-			if term == word {
-				tf++
-			}
-		})
-		if tf > 0 {
-			result = append(result, posting{i, float64(tf)})
+		visitSection(candidate)
+		sort.Ints(matched) // same term accumulation order as the indexed path
+		for _, index := range matched {
+			tf := float64(frequencies[index])
+			scores[i] += idfs[index] * tf * 2.2 / (tf + s.weights[i])
 		}
+		reset()
 	}
-	return result, ctx.Err()
+	return scores, ctx.Err()
 }
 
 // Search returns sections ranked by BM25 relevance.
@@ -169,29 +212,37 @@ func (m *MemoryIndex) Search(ctx context.Context, query string, limit int) ([]mo
 	}
 
 	sort.Strings(queryTokens)
+	terms := queryTokens[:0]
+	for _, term := range queryTokens {
+		if len(terms) == 0 || terms[len(terms)-1] != term {
+			terms = append(terms, term)
+		}
+	}
 	var scores []float64
-	n := float64(len(snapshot.sections))
-	for i, term := range queryTokens {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if i > 0 && queryTokens[i-1] == term {
-			continue
-		}
-		postings, err := snapshot.termPostings(ctx, term)
+	if snapshot.postings == nil {
+		var err error
+		scores, err = snapshot.fallbackScores(ctx, terms)
 		if err != nil {
 			return nil, err
 		}
-		if len(postings) == 0 {
-			continue
-		}
-		if scores == nil {
-			scores = make([]float64, len(snapshot.sections))
-		}
-		df := float64(len(postings))
-		idf := math.Log(1 + (n-df+0.5)/(df+0.5))
-		for _, p := range postings {
-			scores[p.index] += idf * p.tf * 2.2 / (p.tf + snapshot.weights[p.index])
+	} else {
+		n := float64(len(snapshot.sections))
+		for _, term := range terms {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			postings := snapshot.postings[term]
+			if len(postings) == 0 {
+				continue
+			}
+			if scores == nil {
+				scores = make([]float64, len(snapshot.sections))
+			}
+			df := float64(len(postings))
+			idf := math.Log(1 + (n-df+0.5)/(df+0.5))
+			for _, p := range postings {
+				scores[p.index] += idf * p.tf * 2.2 / (p.tf + snapshot.weights[p.index])
+			}
 		}
 	}
 	if scores == nil {
