@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 
 	"blume-mcp/dispatcher/internal/model"
 )
@@ -46,28 +47,9 @@ func (m *MemoryIndex) Replace(ctx context.Context, generation string, docs []mod
 		sections = append(sections, parseSections(doc)...)
 	}
 
-	snapshot := &sectionSnapshot{sections: sections, weights: make([]float64, len(sections)), postings: make(map[string][]posting)}
-	total := 0
-	for i, candidate := range sections {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		words := strings.Fields(strings.ToLower(candidate.title + " " + candidate.text))
-		snapshot.weights[i] = float64(len(words))
-		total += len(words)
-		frequencies := make(map[string]int)
-		for _, term := range words {
-			frequencies[term]++
-		}
-		for term, count := range frequencies {
-			snapshot.postings[term] = append(snapshot.postings[term], posting{i, float64(count)})
-		}
-	}
-	if total > 0 {
-		average := float64(total) / float64(len(sections))
-		for i, length := range snapshot.weights {
-			snapshot.weights[i] = 1.2 * (0.25 + 0.75*length/average)
-		}
+	snapshot, err := buildSectionSnapshot(ctx, sections, maxIndexTerms, maxIndexPostings, maxIndexTermBytes)
+	if err != nil {
+		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -76,6 +58,98 @@ func (m *MemoryIndex) Replace(ctx context.Context, generation string, docs []mod
 	m.snapshot = snapshot
 	m.mu.Unlock()
 	return nil
+}
+
+// Bound the additional immutable index, including simultaneous old/new generations.
+// Oversized vocabularies still use exact BM25 with query-only term scans.
+const (
+	maxIndexTerms     = 50000
+	maxIndexPostings  = 250000
+	maxIndexTermBytes = 4 * 1024 * 1024
+)
+
+func scanWords(s section, visit func(string)) {
+	text := strings.ToLower(s.title + " " + s.text)
+	start := -1
+	for i, r := range text {
+		if unicode.IsSpace(r) {
+			if start >= 0 {
+				visit(text[start:i])
+				start = -1
+			}
+		} else if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		visit(text[start:])
+	}
+}
+
+func buildSectionSnapshot(ctx context.Context, sections []section, maxTerms, maxPostings, maxTermBytes int) (*sectionSnapshot, error) {
+	snapshot := &sectionSnapshot{sections: sections, weights: make([]float64, len(sections)), postings: make(map[string][]posting)}
+	total, postingCount, termBytes := 0, 0, 0
+	for i, candidate := range sections {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		length := 0
+		scanWords(candidate, func(term string) {
+			length++
+			if snapshot.postings == nil {
+				return
+			}
+			list, exists := snapshot.postings[term]
+			if exists && len(list) > 0 && list[len(list)-1].index == i {
+				list[len(list)-1].tf++
+				return
+			}
+			if postingCount >= maxPostings || (!exists && (len(snapshot.postings) >= maxTerms || len(term) > maxTermBytes-termBytes)) {
+				snapshot.postings = nil // discard partial index, retain all length statistics
+				return
+			}
+			if !exists {
+				term = strings.Clone(term) // do not retain a large normalized section via a tiny token
+				termBytes += len(term)
+			}
+			snapshot.postings[term] = append(list, posting{i, 1})
+			postingCount++
+		})
+		total += length
+		snapshot.weights[i] = float64(length)
+	}
+	if total > 0 {
+		average := float64(total) / float64(len(sections))
+		for i, length := range snapshot.weights {
+			snapshot.weights[i] = 1.2 * (0.25 + 0.75*length/average)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return snapshot, nil
+}
+
+func (s *sectionSnapshot) termPostings(ctx context.Context, term string) ([]posting, error) {
+	if s.postings != nil {
+		return s.postings[term], nil
+	}
+	var result []posting
+	for i, candidate := range s.sections {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		tf := 0
+		scanWords(candidate, func(word string) {
+			if term == word {
+				tf++
+			}
+		})
+		if tf > 0 {
+			result = append(result, posting{i, float64(tf)})
+		}
+	}
+	return result, ctx.Err()
 }
 
 // Search returns sections ranked by BM25 relevance.
@@ -105,7 +179,10 @@ func (m *MemoryIndex) Search(ctx context.Context, query string, limit int) ([]mo
 		if i > 0 && queryTokens[i-1] == term {
 			continue
 		}
-		postings := snapshot.postings[term]
+		postings, err := snapshot.termPostings(ctx, term)
+		if err != nil {
+			return nil, err
+		}
 		if len(postings) == 0 {
 			continue
 		}

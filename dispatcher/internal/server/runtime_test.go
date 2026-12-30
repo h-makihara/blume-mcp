@@ -470,3 +470,39 @@ func TestRuntimeConcurrentRefreshAndReads(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestCatalogOutageSurvivesDocumentRefresh(t *testing.T) {
+	fail := false
+	generation := int64(0)
+	instances := []model.Instance{runtimeInstance("alpha")}
+	r := NewRuntime(runtimeCatalogFunc(func(...context.Context) ([]model.Instance, error) {
+		if fail {
+			return nil, errors.New("catalog unavailable")
+		}
+		return instances, nil
+	}), runtimeFetcherFunc(func(_ context.Context, got []model.Instance) (*model.Snapshot, error) {
+		generation++
+		return runtimeSnapshot(generation, got), nil
+	}), 0.2, 0.05)
+	ctx := context.Background()
+	if err := r.RefreshCatalog(ctx); err != nil {
+		t.Fatal(err)
+	}
+	fail = true
+	if err := r.RefreshCatalog(ctx); err == nil {
+		t.Fatal("expected catalog error")
+	}
+	if err := r.RefreshDocuments(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !r.View().Stale {
+		t.Fatal("document refresh hid catalog failure")
+	}
+	fail = false
+	if err := r.RefreshCatalog(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r.View().Stale {
+		t.Fatal("recovered catalog still stale")
+	}
+}

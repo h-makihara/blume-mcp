@@ -70,6 +70,7 @@ type Runtime struct {
 	// lastInstances is protected by mu. Nil means discovery has not succeeded;
 	// a non-nil empty slice records a successfully discovered empty catalog.
 	lastInstances []model.Instance
+	catalogStale  bool // protected by mu; cleared only by successful discovery
 }
 
 // NewRuntime creates an initially unready runtime with the supplied score settings.
@@ -84,17 +85,20 @@ func (r *Runtime) RefreshCatalog(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := ctx.Err(); err != nil {
+		r.catalogStale = true
 		r.markStale()
 		return err
 	}
 	instances, err := r.catalog.Discover(ctx)
 	if err != nil {
+		r.catalogStale = true
 		r.markStale()
 		return fmt.Errorf("discover catalog: %w", err)
 	}
 	// Remember successful discovery even if fetching or building later fails.
 	// The retry set owns its backing storage independently of both dependencies.
 	r.lastInstances = cloneInstances(instances)
+	r.catalogStale = false
 	return r.refreshDocuments(ctx)
 }
 
@@ -133,7 +137,7 @@ func (r *Runtime) refreshDocuments(ctx context.Context) error {
 	generation := snapshot.LastFetchedAt.UTC().Format(time.RFC3339) + "/" + strconv.FormatInt(snapshot.Generation, 10)
 	if current := r.current.Load(); current.ready && current.generation == generation {
 		// A stale fetch snapshot belongs to its original endpoint metadata.
-		if snapshot.IsStale {
+		if r.catalogStale || snapshot.IsStale {
 			r.markStale()
 		}
 		return nil
@@ -149,7 +153,7 @@ func (r *Runtime) refreshDocuments(ctx context.Context) error {
 	next := &state{
 		generation: generation,
 		ready:      true,
-		stale:      snapshot.IsStale,
+		stale:      r.catalogStale || snapshot.IsStale,
 		instances:  instances,
 		router:     router.New(nextIndex, instances, r.minScore, r.ambiguityDelta),
 	}
